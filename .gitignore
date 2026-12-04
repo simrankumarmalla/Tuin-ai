@@ -1,0 +1,21 @@
+# Node.js / Cache / Env
+node_modules/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.env
+.env.*
+!.env.example
+auth.json
+venv/
+env/
+.venv/
+
+# Audio / Temp Files
+*.mp3
+*.wav
+*.tmp
+
+# VS Code local settings
+.vscode/

@@ -1,0 +1,67 @@
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const BASE_DIR = path.resolve(__dirname, "..");
+
+function getSecureEnvDir() {
+  const localAppData =
+    process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  return path.join(localAppData, "TuinAI");
+}
+
+function getSecureEnvPath() {
+  if (process.env.TUIN_ENV_FILE) {
+    return path.resolve(process.env.TUIN_ENV_FILE);
+  }
+  return path.join(getSecureEnvDir(), ".env");
+}
+
+function parseAndApplyEnvFile(envPath) {
+  if (!envPath || !fs.existsSync(envPath)) return false;
+  const raw = fs.readFileSync(envPath, "utf8");
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    let val = trimmed.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (!(key in process.env)) {
+      process.env[key] = val;
+    }
+  }
+  return true;
+}
+
+let _warnedOneDriveEnv = false;
+
+function loadEnv() {
+  const secureEnvPath = getSecureEnvPath();
+  const loadedSecure = parseAndApplyEnvFile(secureEnvPath);
+
+  const workspaceEnvPath = path.join(BASE_DIR, ".env");
+  const loadedWorkspace = parseAndApplyEnvFile(workspaceEnvPath);
+
+  if (
+    loadedWorkspace &&
+    !loadedSecure &&
+    !_warnedOneDriveEnv &&
+    BASE_DIR.toLowerCase().includes("onedrive")
+  ) {
+    _warnedOneDriveEnv = true;
+    console.warn(
+      `[SECURITY WARNING] Secrets loaded from OneDrive (${workspaceEnvPath}). Move your .env file outside OneDrive to ${secureEnvPath} for protection.`
+    );
+  }
+}
+
+loadEnv();
+
+module.exports = { BASE_DIR, getSecureEnvDir, getSecureEnvPath, loadEnv };

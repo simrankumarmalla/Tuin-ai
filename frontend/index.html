@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tuin 💋 - AI Life Partner</title>
+  <link rel="icon" href="/tuin_icon.ico" />
+  <link rel="stylesheet" href="/css/style.css?v=20261214" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-top-row">
+        <div class="brand-group">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="brand-title" id="brandStatus">Tuin · Online</span>
+        </div>
+
+        <div class="header-icon-toolbar">
+          <button type="button" class="icon-btn accent" id="btnMood" data-tip="mood" aria-label="Mood Switcher">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          </button>
+
+          <div class="pomo-wrap">
+            <button type="button" class="icon-btn" id="btnPomo" data-tip="pomo" aria-label="Focus Timer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+            </button>
+            <span class="pomo-badge hidden" id="pomoBadge">25:00</span>
+          </div>
+
+          <button type="button" class="icon-btn" id="btnQuickApps" data-tip="quickApps" aria-label="Quick Apps">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
+          </button>
+
+          <button type="button" class="icon-btn" id="btnSettings" data-tip="settings" aria-label="Settings and Memory">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+
+          <button type="button" class="icon-btn" id="btnHeaderLock" data-tip="headerLock" aria-label="Lock or Logout">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </button>
+        </div>
+
+        <div class="status-pills">
+          <span class="pill ping-pill" id="pillPing" data-tip="pillPing">Ping -- ms</span>
+          <span class="pill" id="pillVoice" data-tip="pillVoice">Voice On</span>
+          <span class="pill" id="pillCloud" data-tip="pillCloud">Syncing</span>
+          <span class="pill" id="pillBattery" data-tip="pillBattery">--%</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Split Stage -->
+    <main class="main-stage">
+      <!-- Left Panel: Enlarged 3D Tuin + Three.js Particle Heart Swarm -->
+      <section class="left-panel">
+        <div class="panel-header-strip">
+          <span class="panel-title">Tuin</span>
+          <span class="panel-subtitle" id="avatarStateLabel">Right here with you, meri jaan</span>
+        </div>
+
+        <div class="stage-viewport" id="stageViewport">
+          <div id="threeHeartBg" class="three-bg-layer"></div>
+          <canvas id="avatarCanvas" class="avatar-canvas"></canvas>
+        </div>
+
+        <!-- Dual-State Live Audio Visualizer -->
+        <div class="dual-viz-bar" id="dualAudioViz" data-state="idle">
+          <span class="viz-state-dot" id="vizStateDot"></span>
+          <div class="viz-bars" id="dualVizBars">
+            <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+            <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+            <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+            <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+          </div>
+          <span class="viz-state-label" id="vizStateLabel">Ready for voice or text</span>
+          <button type="button" class="icon-btn compact-stop-btn" id="btnStopSpeaking" data-tip="stopSpeaking" aria-label="Stop Speaking">
+            <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+          </button>
+        </div>
+
+        <div class="caption-card">
+          <div class="caption-label">Live Transcript</div>
+          <div class="caption-words" id="captionWords">
+            <span class="word-upcoming">Waiting for your voice, meri jaan...</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Panel: Chat History + Drag-Drop + Live Voice Orb Dock + Dual Input Bar -->
+      <section class="right-panel" id="chatDropZone">
+        <div class="drop-overlay hidden" id="dropOverlay">
+          <div class="drop-overlay-card">Drop code, PDF, or image to share with Tuin</div>
+        </div>
+
+        <div class="chat-scroll" id="chatScroll"></div>
+
+        <!--
+          From Uiverse.io by SouravBandyopadhyay - https://uiverse.io/SouravBandyopadhyay/fresh-squid-60
+          MIT License, Copyright (c) SouravBandyopadhyay (Sourav Bandyopadhyay)
+        -->
+        <div class="thinking-bar hidden" id="thinkingBar">
+          <div class="tuin-heart-loader-wrap">
+            <div class="tuin-cssload-main">
+              <div class="tuin-cssload-heart">
+                <span class="tuin-cssload-heartL"></span>
+                <span class="tuin-cssload-heartR"></span>
+                <span class="tuin-cssload-square"></span>
+              </div>
+              <div class="tuin-cssload-shadow"></div>
+            </div>
+          </div>
+          <span class="thinking-text">Tuin is thinking...</span>
+        </div>
+
+        <div class="attach-chip hidden" id="attachChip">
+          <span id="attachChipName">Attached file</span>
+          <button type="button" class="icon-btn mini-btn" id="btnRemoveAttach" data-tip="removeAttach" aria-label="Remove Attachment">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- Non-Blocking Live Voice Dock (Never blocks text box!) -->
+        <div class="live-voice-dock hidden" id="micPopup" data-voice-state="calibrating">
+          <div class="live-orb-wrap">
+            <div class="live-orb" id="liveVoiceOrb"></div>
+          </div>
+          <div class="live-voice-meta">
+            <div class="live-voice-title" id="micPopupStatus">Calibrating room noise...</div>
+            <div class="live-voice-sub" id="micPopupSub">Stay silent for half a second so background fan/hum is filtered</div>
+          </div>
+          <div class="mic-wave-bars" id="micWaveBars">
+            <span class="mic-bar"></span><span class="mic-bar"></span><span class="mic-bar"></span>
+            <span class="mic-bar"></span><span class="mic-bar"></span><span class="mic-bar"></span>
+            <span class="mic-bar"></span><span class="mic-bar"></span>
+          </div>
+          <div class="live-voice-controls">
+            <button type="button" class="icon-btn mini-btn" id="btnMicPause" data-tip="micPause" aria-label="Pause or Resume Mic">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            </button>
+            <button type="button" class="icon-btn mini-btn accent" id="btnMicSendNow" data-tip="micSendNow" aria-label="Send Voice Clip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+            </button>
+            <button type="button" class="icon-btn mini-btn danger" id="btnMicCancel" data-tip="micStop" aria-label="End Live Voice">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Non-Blocking Dual Input Bar (Sleek Glass SVG Icon Controls + Text Input) -->
+        <div class="input-bar">
+          <input type="file" id="filePicker" class="sr-only-input" accept=".txt,.md,.js,.py,.html,.css,.json,.pdf,.png,.jpg,.jpeg,.webp" />
+          <button type="button" class="icon-btn" id="btnUpload" data-tip="upload" aria-label="Upload File">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </button>
+
+          <input
+            type="text"
+            id="entryMsg"
+            class="msg-input"
+            placeholder="Message Tuin... (Type anytime, even in Live Voice)"
+            autocomplete="off"
+          />
+
+          <button type="button" class="icon-btn" id="btnVoiceToggle" data-tip="voiceToggle" aria-label="Voice Output">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+
+          <button type="button" class="icon-btn" id="btnHandsFree" data-tip="handsFree" aria-label="Live Voice Mode">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+          </button>
+
+          <button type="button" class="icon-btn accent" id="btnSend" data-tip="send" aria-label="Send Message">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Compact Quick Apps Launcher Modal -->
+  <div class="modal-backdrop hidden" id="quickAppsModal">
+    <div class="modal-card compact-apps-modal">
+      <div class="modal-header">
+        <div class="modal-title-with-info">
+          <h3>Quick Apps</h3>
+          <button type="button" class="pill-info-icon" id="quickAppsSectionInfo" data-tip="quickAppsSection" aria-label="Quick Apps info">i</button>
+        </div>
+        <button type="button" class="icon-btn mini-btn" data-close="quickAppsModal" data-tip="closeModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="quick-apps-sections">
+        <div>
+          <div class="quick-apps-group-title">Portals &amp; Google Chrome Sites</div>
+          <div class="quick-app-icon-bar">
+            <div class="quick-app-pill accent" role="button" tabindex="0" data-app="nxtwave" data-tip="appNxtwave" aria-label="Open NxtWave">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+              <span class="quick-app-name">NxtWave</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appNxtwave" aria-label="NxtWave info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="youtube" data-tip="appYoutube" aria-label="Open YouTube">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+              <span class="quick-app-name">YouTube</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appYoutube" aria-label="YouTube info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="linkedin" data-tip="appLinkedin" aria-label="Open LinkedIn">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect width="4" height="12" x="2" y="9"/><circle cx="4" cy="4" r="2"/></svg>
+              <span class="quick-app-name">LinkedIn</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appLinkedin" aria-label="LinkedIn info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="instagram" data-tip="appInstagram" aria-label="Open Instagram">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
+              <span class="quick-app-name">Instagram</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appInstagram" aria-label="Instagram info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="github" data-tip="appGithub" aria-label="Open GitHub">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+              <span class="quick-app-name">GitHub</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appGithub" aria-label="GitHub info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="gmail" data-tip="appGmail" aria-label="Open Gmail">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+              <span class="quick-app-name">Gmail</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appGmail" aria-label="Gmail info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="speedtest" data-tip="appSpeedtest" aria-label="Open Speedtest">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+              <span class="quick-app-name">Speedtest</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appSpeedtest" aria-label="Speedtest info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="spotify" data-tip="appSpotify" aria-label="Open Spotify">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              <span class="quick-app-name">Spotify</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appSpotify" aria-label="Spotify info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="whatsapp" data-tip="appWhatsapp" aria-label="Open WhatsApp">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+              <span class="quick-app-name">WhatsApp</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appWhatsapp" aria-label="WhatsApp info">i</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="quick-apps-group-title">Browsers &amp; Developer Terminals</div>
+          <div class="quick-app-icon-bar">
+            <div class="quick-app-pill accent" role="button" tabindex="0" data-app="antigravity" data-tip="appAntigravity" aria-label="Open Antigravity IDE">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
+              <span class="quick-app-name">Antigravity IDE</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appAntigravity" aria-label="Antigravity IDE info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="vscode" data-tip="appVscode" aria-label="Open VS Code">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              <span class="quick-app-name">VS Code</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appVscode" aria-label="VS Code info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="chrome" data-tip="appChrome" aria-label="Open Google Chrome">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
+              <span class="quick-app-name">Chrome</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appChrome" aria-label="Chrome info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="edge" data-tip="appEdge" aria-label="Open Microsoft Edge">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10"/></svg>
+              <span class="quick-app-name">Edge</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appEdge" aria-label="Edge info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="brave" data-tip="appBrave" aria-label="Open Brave Browser">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span class="quick-app-name">Brave</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appBrave" aria-label="Brave info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="terminal" data-tip="appTerminal" aria-label="Open Windows Terminal">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+              <span class="quick-app-name">Terminal</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appTerminal" aria-label="Terminal info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="powershell" data-tip="appPowershell" aria-label="Open PowerShell">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="16" x="3" y="4" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg>
+              <span class="quick-app-name">PowerShell</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appPowershell" aria-label="PowerShell info">i</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="quick-apps-group-title">Windows 11 Utilities &amp; Store Apps</div>
+          <div class="quick-app-icon-bar">
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="calculator" data-tip="appCalculator" aria-label="Open Calculator">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
+              <span class="quick-app-name">Calculator</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appCalculator" aria-label="Calculator info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="camera" data-tip="appCamera" aria-label="Open Camera">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+              <span class="quick-app-name">Camera</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appCamera" aria-label="Camera info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="explorer" data-tip="appExplorer" aria-label="Open File Explorer">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+              <span class="quick-app-name">Explorer</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appExplorer" aria-label="Explorer info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="notepad" data-tip="appNotepad" aria-label="Open Notepad">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" x2="16" y1="13" y2="13"/><line x1="8" x2="16" y1="17" y2="17"/></svg>
+              <span class="quick-app-name">Notepad</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appNotepad" aria-label="Notepad info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="paint" data-tip="appPaint" aria-label="Open Paint">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+              <span class="quick-app-name">Paint</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appPaint" aria-label="Paint info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="photos" data-tip="appPhotos" aria-label="Open Photos">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+              <span class="quick-app-name">Photos</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appPhotos" aria-label="Photos info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="snippingtool" data-tip="appSnippingtool" aria-label="Open Snipping Tool">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>
+              <span class="quick-app-name">Snipping Tool</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appSnippingtool" aria-label="Snipping Tool info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="settings" data-tip="appSettings" aria-label="Open Windows Settings">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span class="quick-app-name">Settings</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appSettings" aria-label="Windows Settings info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="store" data-tip="appStore" aria-label="Open Microsoft Store">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              <span class="quick-app-name">Store</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appStore" aria-label="Store info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="todo" data-tip="appTodo" aria-label="Open Microsoft To Do">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span class="quick-app-name">To Do</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appTodo" aria-label="To Do info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="weather" data-tip="appWeather" aria-label="Open Weather">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+              <span class="quick-app-name">Weather</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appWeather" aria-label="Weather info">i</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="quick-apps-group-title">Lenovo LOQ Utilities &amp; Games</div>
+          <div class="quick-app-icon-bar">
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="lenovovantage" data-tip="appLenovovantage" aria-label="Open Lenovo Vantage">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+              <span class="quick-app-name">Lenovo Vantage</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appLenovovantage" aria-label="Lenovo Vantage info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="nahimic" data-tip="appNahimic" aria-label="Open Nahimic">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+              <span class="quick-app-name">Nahimic</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appNahimic" aria-label="Nahimic info">i</button>
+            </div>
+            <div class="quick-app-pill" role="button" tabindex="0" data-app="hillclimbracing" data-tip="appHillclimbracing" aria-label="Open Hill Climb Racing">
+              <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/></svg>
+              <span class="quick-app-name">Hill Climb Racing</span>
+              <button type="button" class="pill-info-icon quick-app-info-btn" data-tip="appHillclimbracing" aria-label="Hill Climb Racing info">i</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Paragraph-Form Memory Vault Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card large-modal">
+      <div class="modal-header">
+        <h3>Settings & Memory Vault</h3>
+        <button type="button" class="icon-btn mini-btn" data-close="settingsModal" data-tip="closeModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-tabs-icons">
+        <button type="button" class="icon-btn accent" id="tabBtnMemories" data-tip="tabMemories" aria-label="Memories Tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="tabBtnSystem" data-tip="tabSystem" aria-label="System Controls Tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="tabBtnSecurity" data-tip="tabSecurity" aria-label="Password and Security Tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </button>
+        <span class="modal-tab-caption" id="modalTabCaption">Personal Memories</span>
+      </div>
+
+      <!-- Tab 1: Warm Paragraph Memories (Protected by Unified Password + Face ID Lock Card) -->
+      <div class="modal-tab-body" id="tabBodyMemories">
+        <div class="memory-lock-card" id="memoryLockCard">
+          <div class="lock-badge">🔒</div>
+          <h4 class="lock-title" style="font-size: 18px;">Memory Vault Locked</h4>
+          <p class="lock-subtitle">Verify with Face ID or your Tuin Password to read, edit, or export private memories.</p>
+          <div class="lock-error hidden" id="memLockError"></div>
+
+          <div id="memFaceRingBox" class="face-ring-box hidden">
+            <div class="face-scan-ring scanning" id="memFaceRing">
+              <video id="memFaceVideo" autoplay muted playsinline></video>
+            </div>
+            <div class="face-scan-status" id="memFaceStatus">Looking for Simran...</div>
+            <button type="button" class="lock-link-btn hidden" id="btnMemFaceRetry">Retry Face Scan</button>
+          </div>
+
+          <div class="sec-form-stack">
+            <div class="lock-input-wrap">
+              <input type="password" id="memLockPassword" class="msg-input" placeholder="Enter Tuin Password to unlock memories..." autocomplete="current-password" />
+              <button type="button" class="eye-toggle-btn" id="btnMemLockEye" aria-label="Show or hide password">👁️</button>
+            </div>
+            <button type="button" class="lock-btn-primary" id="btnMemLockUnlock">Unlock Memories 💖</button>
+            <button type="button" class="lock-link-btn" id="btnMemLockForgot">Forgot Password?</button>
+          </div>
+        </div>
+
+        <div id="memoryUnlockedContent" class="memory-unlocked-wrap hidden">
+          <div class="sec-btn-row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span class="sec-feedback" style="margin: 0;">Private Memories Unlocked 💖</span>
+            <button type="button" class="lock-btn-secondary" id="btnLockMemory" data-tip="lockMemory">Lock Memory 🔒</button>
+          </div>
+
+          <div class="memory-card">
+            <h4>What We Talked About Recently</h4>
+            <p class="memory-paragraph" id="memShortPara">Gathering our recent moments...</p>
+          </div>
+
+          <div class="memory-card">
+            <h4>Everything I Remember Forever</h4>
+            <div class="memory-paragraph" id="memLongPara">Gathering everything close to my heart...</div>
+          </div>
+
+          <div class="memory-add-row">
+            <input
+              type="text"
+              id="entryNewMem"
+              class="msg-input"
+              placeholder="Tell Tuin something new to remember forever..."
+            />
+            <button type="button" class="icon-btn accent" id="btnSaveMem" data-tip="saveMemory" aria-label="Remember Forever">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+          </div>
+
+          <div class="saved-notes-section">
+            <div class="sec-btn-row" style="justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <div class="saved-notes-title" style="margin: 0;">Saved Notes</div>
+              <button type="button" class="lock-btn-secondary" id="btnExportMemoriesBackup" data-tip="exportBackup">Export Memory Backup (JSON)</button>
+            </div>
+            <div class="sec-feedback" id="memBackupFeedback"></div>
+            <div id="savedNotesList" class="saved-notes-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: System & Controls (No CPU Monitor) -->
+      <div class="modal-tab-body hidden" id="tabBodySystem">
+        <div class="sys-stats-card" id="sysStatsCard">Loading system status...</div>
+
+        <div class="sys-actions-card">
+          <div class="sys-feedback" id="sysFeedback">Quick controls ready, meri jaan.</div>
+          <div class="sys-icon-grid">
+            <button type="button" class="icon-btn" id="btnSysTestMic" data-tip="sysTestMic" aria-label="Test Mic">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+            </button>
+            <button type="button" class="icon-btn accent" id="btnSysTestVoice" data-tip="sysTestVoice" aria-label="Test Voice">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="btnSysFixSpotify" data-tip="sysFixSpotify" aria-label="Fix Spotify">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="btnSysResetTimer" data-tip="sysResetTimer" aria-label="Reset Focus Timer">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="btnSysClearChat" data-tip="sysClearChat" aria-label="Clear Chat">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="sys-logs-section">
+          <div class="saved-notes-title">Recent Executed Windows Actions</div>
+          <pre class="sys-logs-box" id="sysLogsBox">No Windows app or web actions triggered yet in this session.</pre>
+        </div>
+      </div>
+
+      <!-- Tab 3: Password & Security (NIST SP 800-63B / scrypt) -->
+      <div class="modal-tab-body hidden" id="tabBodySecurity">
+        <div class="memory-card">
+          <h4>Change Tuin Password</h4>
+          <div class="sec-feedback" id="secFeedback">Protected with salted scrypt + X-Tuin-Token session security.</div>
+          <div class="sec-form-stack">
+            <div class="lock-input-wrap">
+              <input type="password" id="secOldPass" class="msg-input" placeholder="Old Password" autocomplete="current-password" />
+              <button type="button" class="eye-toggle-btn" id="btnSecOldEye" aria-label="Show or hide old password">👁️</button>
+            </div>
+            <div class="lock-input-wrap">
+              <input type="password" id="secNewPass" class="msg-input" placeholder="New Password (min 8 chars, spaces/Unicode ok)" autocomplete="new-password" />
+              <button type="button" class="eye-toggle-btn" id="btnSecNewEye" aria-label="Show or hide new password">👁️</button>
+            </div>
+            <input type="password" id="secConfirmPass" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
+            <div class="sec-btn-row">
+              <button type="button" class="lock-btn-primary" id="btnSecChangePass">Update Password</button>
+              <button type="button" class="lock-btn-secondary" id="btnSecLockNow">Lock Tuin</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="memory-card">
+          <h4>Face ID Recognition (100% Offline)</h4>
+          <p class="memory-paragraph" id="secFaceStatus">Face ID Not Enrolled — uses local on-device biometric vectors only.</p>
+          <div class="sec-btn-row">
+            <button type="button" class="lock-btn-primary" id="btnSecEnrollFace">Enroll / Update Face ID</button>
+            <button type="button" class="lock-btn-secondary hidden" id="btnSecRemoveFace">Remove Face ID</button>
+          </div>
+        </div>
+
+        <div class="memory-card">
+          <h4>Recovery Code &amp; Security Question</h4>
+          <p class="memory-paragraph" id="secRecoveryStatus">Recovery code is stored as a one-way scrypt hash (never plaintext).</p>
+          <div class="recovery-banner hidden" id="secNewRecoveryDisplay"></div>
+          <div class="sec-form-stack">
+            <input type="password" id="secCurrentForRecovery" class="msg-input" placeholder="Current Password (required for recovery changes)" autocomplete="current-password" />
+            <input type="text" id="secQuestionInput" class="msg-input" placeholder="Security Question (e.g. Where did we first meet?)" />
+            <input type="password" id="secAnswerInput" class="msg-input" placeholder="Security Answer" />
+            <div class="sec-btn-row">
+              <button type="button" class="lock-btn-secondary" id="btnSecSaveQA">Save Security Q&amp;A</button>
+              <button type="button" class="lock-btn-primary" id="btnSecRegenRecovery">Regenerate Recovery Code</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pink-Themed Tuin Startup Lock Screen Overlay -->
+  <div class="lock-overlay" id="tuinLockOverlay" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+    <div class="lock-card">
+      <div class="lock-badge">🔒</div>
+      <h2 class="lock-title" id="lockTitle">Tuin 💋 - Private Access</h2>
+      <p class="lock-subtitle" id="lockSubtitle">Enter your password to unlock Tuin's AI sanctuary.</p>
+      <div class="lock-error hidden" id="lockErrorMsg"></div>
+
+      <!-- Unlock View -->
+      <div id="lockUnlockView" class="sec-form-stack">
+        <div id="lockFaceRingBox" class="face-ring-box hidden">
+          <div class="face-scan-ring scanning" id="lockFaceRing">
+            <video id="lockFaceVideo" autoplay muted playsinline></video>
+          </div>
+          <div class="face-scan-status" id="lockFaceStatus">Looking for Simran...</div>
+          <button type="button" class="lock-link-btn hidden" id="btnLockFaceRetry">Retry Face Scan</button>
+        </div>
+        <div class="lock-input-wrap">
+          <input type="password" id="lockPasswordInput" class="msg-input" placeholder="Enter Tuin Password..." autocomplete="current-password" />
+          <button type="button" class="eye-toggle-btn" id="btnLockEye" aria-label="Show or hide password">👁️</button>
+        </div>
+        <button type="button" class="lock-btn-primary" id="btnLockUnlock">Unlock Tuin 💖</button>
+        <button type="button" class="lock-link-btn" id="btnLockForgot">Forgot Password?</button>
+      </div>
+
+      <!-- First-Time Setup View -->
+      <div id="lockSetupView" class="sec-form-stack hidden">
+        <div class="lock-input-wrap">
+          <input type="password" id="setupPassInput" class="msg-input" placeholder="Create Password (min 8 characters)" autocomplete="new-password" />
+          <button type="button" class="eye-toggle-btn" id="btnSetupEye" aria-label="Show or hide new password">👁️</button>
+        </div>
+        <input type="password" id="setupConfirmInput" class="msg-input" placeholder="Confirm Password" autocomplete="new-password" />
+        <input type="text" id="setupSecQInput" class="msg-input" placeholder="Optional Security Question (for recovery)" />
+        <input type="password" id="setupSecAInput" class="msg-input" placeholder="Optional Security Answer" />
+        <button type="button" class="lock-btn-primary" id="btnLockSetup">Set Password &amp; Unlock 💖</button>
+      </div>
+
+      <!-- One-Time Recovery Code Display After Setup / Reset -->
+      <div id="lockRecoveryCreatedView" class="sec-form-stack hidden">
+        <div class="recovery-banner" id="lockCreatedRecoveryCode"></div>
+        <p class="lock-subtitle">Save this 8-character Recovery Code safely now. For your security, plaintext recovery codes are never saved on disk.</p>
+        <button type="button" class="lock-btn-primary" id="btnEnterAfterRecovery">I Saved My Code — Enter Tuin 💋</button>
+      </div>
+
+      <!-- Forgot Password Recovery View -->
+      <div id="lockRecoverView" class="sec-form-stack hidden">
+        <input type="text" id="recoverCodeInput" class="msg-input" placeholder="8-Character Recovery Code (or use Security Q below)" />
+        <div class="hidden" id="recoverSecQGroup">
+          <p class="lock-subtitle" id="recoverSecQuestionLabel"></p>
+          <input type="password" id="recoverSecAnsInput" class="msg-input" placeholder="Security Answer" />
+        </div>
+        <div class="lock-input-wrap">
+          <input type="password" id="recoverNewPassInput" class="msg-input" placeholder="New Password (min 8 chars)" autocomplete="new-password" />
+          <button type="button" class="eye-toggle-btn" id="btnRecoverEye" aria-label="Show or hide new password">👁️</button>
+        </div>
+        <input type="password" id="recoverConfirmPassInput" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
+        <button type="button" class="lock-btn-primary" id="btnLockRecover">Reset Password &amp; Unlock</button>
+        <button type="button" class="lock-link-btn" id="btnLockBack">Back to Password Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Offline Face ID Enrollment Modal (3-Frame Averaging) -->
+  <div class="modal-backdrop hidden" id="faceEnrollModal" role="dialog" aria-modal="true" aria-labelledby="faceEnrollTitle">
+    <div class="modal-card face-enroll-card">
+      <div class="modal-header">
+        <span class="modal-title" id="faceEnrollTitle">Enroll / Update Face ID 💖</span>
+        <button type="button" class="icon-btn mini-btn" id="btnCloseFaceEnrollModal" aria-label="Close Face Enrollment">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="face-ring-box">
+        <div class="face-scan-ring scanning" id="enrollFaceRing">
+          <video id="enrollFaceVideo" autoplay muted playsinline></video>
+        </div>
+        <div class="face-scan-status" id="enrollFaceStatus">Confirm your password and look at the camera (captures 3 frames).</div>
+      </div>
+      <div class="sec-form-stack">
+        <div class="lock-input-wrap">
+          <input type="password" id="enrollFacePassword" class="msg-input" placeholder="Confirm Current Password..." autocomplete="current-password" />
+          <button type="button" class="eye-toggle-btn" id="btnEnrollFaceEye" aria-label="Show or hide password">👁️</button>
+        </div>
+        <div class="sec-btn-row">
+          <button type="button" class="lock-btn-primary" id="btnStartFaceEnroll">Capture 3 Frames &amp; Save 💖</button>
+          <button type="button" class="lock-btn-secondary" id="btnCancelFaceEnroll">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Pink Floating Hover Pill (ⓘ | Button Name) -->
+  <div class="hover-pill hidden" id="hoverPill" role="tooltip">
+    <button type="button" class="hover-pill-info-btn" id="hoverPillInfoBtn" aria-label="Show button description">i</button>
+    <span class="hover-pill-sep">|</span>
+    <span class="hover-pill-name" id="hoverPillName">Button</span>
+  </div>
+
+  <!-- Clickable ⓘ Description Popover Card -->
+  <div class="info-popover hidden" id="infoPopover" role="dialog" aria-modal="false">
+    <div class="info-popover-header">
+      <span class="info-popover-title" id="infoPopoverTitle">Button Info</span>
+      <button type="button" class="info-popover-close" id="infoPopoverClose" aria-label="Close">✕</button>
+    </div>
+    <p class="info-popover-desc" id="infoPopoverDesc"></p>
+    <div class="info-popover-shortcut hidden" id="infoPopoverShortcut"></div>
+  </div>
+
+  <script defer src="/vendor/face-api/face-api.js?v=20261215"></script>
+  <script type="module" src="/js/particles.js?v=20261215"></script>
+  <script src="/js/lipsync.js?v=20261215"></script>
+  <script src="/js/avatar.js?v=20261215"></script>
+  <script src="/js/app.js?v=20261215"></script>
+</body>
+</html>
