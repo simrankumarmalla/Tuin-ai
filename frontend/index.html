@@ -520,6 +520,19 @@
         </div>
 
         <div class="memory-card">
+          <h4>Recovery Contacts (6-Digit Email / Phone OTP)</h4>
+          <p class="memory-paragraph" id="secContactFeedback">Register your Email ID and Phone Number to receive 6-digit password reset codes.</p>
+          <div class="sec-form-stack">
+            <input type="email" id="secRecoveryEmailInput" class="msg-input" placeholder="Registered Recovery Email ID (e.g. name@gmail.com)" autocomplete="email" />
+            <input type="tel" id="secRecoveryPhoneInput" class="msg-input" placeholder="Registered Recovery Phone (e.g. +919876543210)" autocomplete="tel" />
+            <input type="password" id="secRecoveryContactPass" class="msg-input" placeholder="Current Password (required to update contacts)" autocomplete="current-password" />
+            <div class="sec-btn-row">
+              <button type="button" class="lock-btn-primary" id="btnSecSaveContacts">Save Recovery Contacts</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="memory-card">
           <h4>Recovery Code &amp; Security Question</h4>
           <p class="memory-paragraph" id="secRecoveryStatus">Recovery code is stored as a one-way scrypt hash (never plaintext).</p>
           <div class="recovery-banner hidden" id="secNewRecoveryDisplay"></div>
@@ -569,6 +582,8 @@
           <button type="button" class="eye-toggle-btn" id="btnSetupEye" aria-label="Show or hide new password">👁️</button>
         </div>
         <input type="password" id="setupConfirmInput" class="msg-input" placeholder="Confirm Password" autocomplete="new-password" />
+        <input type="email" id="setupEmailInput" class="msg-input" placeholder="Optional Recovery Email (for 6-digit OTP)" autocomplete="email" />
+        <input type="tel" id="setupPhoneInput" class="msg-input" placeholder="Optional Recovery Phone (e.g. +919876543210)" autocomplete="tel" />
         <input type="text" id="setupSecQInput" class="msg-input" placeholder="Optional Security Question (for recovery)" />
         <input type="password" id="setupSecAInput" class="msg-input" placeholder="Optional Security Answer" />
         <button type="button" class="lock-btn-primary" id="btnLockSetup">Set Password &amp; Unlock 💖</button>
@@ -581,19 +596,63 @@
         <button type="button" class="lock-btn-primary" id="btnEnterAfterRecovery">I Saved My Code — Enter Tuin 💋</button>
       </div>
 
-      <!-- Forgot Password Recovery View -->
+      <!-- Forgot Password Recovery View (6-Digit OTP + Offline Backup Fallback) -->
       <div id="lockRecoverView" class="sec-form-stack hidden">
-        <input type="text" id="recoverCodeInput" class="msg-input" placeholder="8-Character Recovery Code (or use Security Q below)" />
-        <div class="hidden" id="recoverSecQGroup">
-          <p class="lock-subtitle" id="recoverSecQuestionLabel"></p>
-          <input type="password" id="recoverSecAnsInput" class="msg-input" placeholder="Security Answer" />
+        <!-- 6-Digit Email / Phone OTP View -->
+        <div id="otpRecoverySubView" class="sec-form-stack">
+          <div class="otp-channel-row">
+            <button type="button" class="otp-channel-pill active" id="btnOtpChannelEmail" data-channel="email">
+              <span>📧 Email</span>
+              <small id="otpEmailHint">Not set</small>
+            </button>
+            <button type="button" class="otp-channel-pill" id="btnOtpChannelPhone" data-channel="phone">
+              <span>📱 Phone</span>
+              <small id="otpPhoneHint">Not set</small>
+            </button>
+          </div>
+          <button type="button" class="lock-btn-primary" id="btnSendOtpCode">Send 6-Digit Code</button>
+          <div class="lock-notice-info hidden" id="otpDispatchNotice"></div>
+
+          <div id="otpStep2Group" class="sec-form-stack hidden">
+            <div class="otp-meta-row">
+              <span class="otp-timer-badge" id="otpExpiryTimer">05:00</span>
+              <button type="button" class="lock-link-btn" id="btnResendOtpCode" disabled>Resend Code (60s)</button>
+            </div>
+            <div class="otp-digit-group" id="otpDigitGroup" aria-label="6-digit verification code">
+              <input type="text" class="otp-digit-box" data-otp-idx="0" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1" />
+              <input type="text" class="otp-digit-box" data-otp-idx="1" inputmode="numeric" maxlength="1" aria-label="Digit 2" />
+              <input type="text" class="otp-digit-box" data-otp-idx="2" inputmode="numeric" maxlength="1" aria-label="Digit 3" />
+              <input type="text" class="otp-digit-box" data-otp-idx="3" inputmode="numeric" maxlength="1" aria-label="Digit 4" />
+              <input type="text" class="otp-digit-box" data-otp-idx="4" inputmode="numeric" maxlength="1" aria-label="Digit 5" />
+              <input type="text" class="otp-digit-box" data-otp-idx="5" inputmode="numeric" maxlength="1" aria-label="Digit 6" />
+            </div>
+            <div class="lock-input-wrap">
+              <input type="password" id="otpNewPassInput" class="msg-input" placeholder="New Password (min 8 chars)" autocomplete="new-password" />
+              <button type="button" class="eye-toggle-btn" id="btnOtpNewEye" aria-label="Show or hide new password">👁️</button>
+            </div>
+            <input type="password" id="otpConfirmPassInput" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
+            <button type="button" class="lock-btn-primary" id="btnVerifyOtpReset">Reset Password 💖</button>
+          </div>
+
+          <button type="button" class="lock-link-btn" id="btnSwitchToBackupRecover">Use Offline Backup Recovery Code</button>
         </div>
-        <div class="lock-input-wrap">
-          <input type="password" id="recoverNewPassInput" class="msg-input" placeholder="New Password (min 8 chars)" autocomplete="new-password" />
-          <button type="button" class="eye-toggle-btn" id="btnRecoverEye" aria-label="Show or hide new password">👁️</button>
+
+        <!-- Offline 8-Char Backup Code / Security Q&A Sub-View -->
+        <div id="backupRecoverySubView" class="sec-form-stack hidden">
+          <input type="text" id="recoverCodeInput" class="msg-input" placeholder="8-Character Recovery Code (or use Security Q below)" />
+          <div class="hidden" id="recoverSecQGroup">
+            <p class="lock-subtitle" id="recoverSecQuestionLabel"></p>
+            <input type="password" id="recoverSecAnsInput" class="msg-input" placeholder="Security Answer" />
+          </div>
+          <div class="lock-input-wrap">
+            <input type="password" id="recoverNewPassInput" class="msg-input" placeholder="New Password (min 8 chars)" autocomplete="new-password" />
+            <button type="button" class="eye-toggle-btn" id="btnRecoverEye" aria-label="Show or hide new password">👁️</button>
+          </div>
+          <input type="password" id="recoverConfirmPassInput" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
+          <button type="button" class="lock-btn-primary" id="btnLockRecover">Reset Password &amp; Unlock</button>
+          <button type="button" class="lock-link-btn" id="btnSwitchToOtpRecover">Use 6-Digit Email / Phone Code</button>
         </div>
-        <input type="password" id="recoverConfirmPassInput" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
-        <button type="button" class="lock-btn-primary" id="btnLockRecover">Reset Password &amp; Unlock</button>
+
         <button type="button" class="lock-link-btn" id="btnLockBack">Back to Password Unlock</button>
       </div>
     </div>

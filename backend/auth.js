@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const otpDelivery = require("./otpDelivery");
 
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 256;
@@ -12,6 +13,65 @@ const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
 const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const FACE_DESCRIPTOR_LENGTH = 128;
 const DEFAULT_FACE_THRESHOLD = 0.48;
+const OTP_MAX_ATTEMPTS = 3;
+const _pendingOtpByAuthPath = new Map();
+
+function getOtpTtlMs() {
+  return Math.max(50, parseInt(process.env.TUIN_OTP_TTL_MS || String(5 * 60 * 1000), 10) || 5 * 60 * 1000);
+}
+
+function getOtpCooldownMs() {
+  return Math.max(50, parseInt(process.env.TUIN_OTP_COOLDOWN_MS || String(60 * 1000), 10) || 60 * 1000);
+}
+
+function validateRecoveryEmail(raw) {
+  const clean = String(raw ?? "").trim().toLowerCase();
+  if (!clean) return { ok: true, value: "" };
+  if (clean.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
+    return { ok: false, error: "Please enter a valid recovery email address." };
+  }
+  return { ok: true, value: clean };
+}
+
+function validateRecoveryPhone(raw) {
+  const cleaned = String(raw ?? "").trim().replace(/[\s\-()]/g, "");
+  if (!cleaned) return { ok: true, value: "" };
+  if (!/^\+?\d{7,15}$/.test(cleaned)) {
+    return { ok: false, error: "Phone number must contain 7 to 15 digits (optional + country code)." };
+  }
+  return { ok: true, value: cleaned };
+}
+
+function maskEmail(email) {
+  const clean = String(email || "").trim();
+  if (!clean || !clean.includes("@")) return "";
+  const [local, domain] = clean.split("@");
+  if (!local || !domain) return "";
+  if (local.length <= 2) return `${local[0]}***@${domain}`;
+  return `${local[0]}***${local[local.length - 1]}@${domain}`;
+}
+
+function maskPhone(phone) {
+  const clean = String(phone || "").trim();
+  if (!clean) return "";
+  const hasPlus = clean.startsWith("+");
+  const digits = clean.replace(/\D/g, "");
+  if (digits.length < 4) return "****";
+  const last4 = digits.slice(-4);
+  if (hasPlus && digits.length >= 11) {
+    const ccLen = digits.length - 10;
+    const cc = digits.slice(0, ccLen);
+    return `+${cc} ******${last4}`;
+  }
+  return `${hasPlus ? "+" : ""}******${last4}`;
+}
+
+function resolveRecoveryContacts(record) {
+  const src = (record && (record.recoveryContacts || record.recoveryContact)) || {};
+  const email = String(src.email || "").trim().toLowerCase();
+  const phone = String(src.phone || "").trim();
+  return { email, phone };
+}
 
 function getTuinAppDataDir() {
   if (process.env.TUIN_AUTH_FILE) {
@@ -225,6 +285,10 @@ function isFaceEnrolled() {
 
 function getAuthStatus() {
   const record = readAuthRecord();
+  const otpDeliveryInfo = {
+    emailConfigured: otpDelivery.isEmailDeliveryConfigured(),
+    phoneConfigured: otpDelivery.isSmsDeliveryConfigured(),
+  };
   if (!record) {
     return {
       configured: false,
@@ -236,10 +300,16 @@ function getAuthStatus() {
       failedAttempts: 0,
       hasSecurityQuestion: false,
       securityQuestion: "",
+      hasRecoveryEmail: false,
+      hasRecoveryPhone: false,
+      maskedRecoveryEmail: "",
+      maskedRecoveryPhone: "",
+      otpDelivery: otpDeliveryInfo,
       authPath: getAuthFilePath(),
     };
   }
   const lock = checkLockoutState(record);
+  const contacts = resolveRecoveryContacts(record);
   const hasFaceId = Boolean(
     record.faceAuth &&
       record.faceAuth.enabled === true &&
@@ -256,7 +326,27 @@ function getAuthStatus() {
     failedAttempts: Number(record.failedAttempts || 0),
     hasSecurityQuestion: Boolean(record.securityQuestion && record.securityAnswerHash),
     securityQuestion: record.securityQuestion || "",
+    hasRecoveryEmail: Boolean(contacts.email),
+    hasRecoveryPhone: Boolean(contacts.phone),
+    maskedRecoveryEmail: maskEmail(contacts.email),
+    maskedRecoveryPhone: maskPhone(contacts.phone),
+    otpDelivery: otpDeliveryInfo,
     authPath: getAuthFilePath(),
+  };
+}
+
+function getRecoveryContacts() {
+  const record = readAuthRecord();
+  const contacts = resolveRecoveryContacts(record);
+  return {
+    email: contacts.email,
+    phone: contacts.phone,
+    maskedEmail: maskEmail(contacts.email),
+    maskedPhone: maskPhone(contacts.phone),
+    otpDelivery: {
+      emailConfigured: otpDelivery.isEmailDeliveryConfigured(),
+      phoneConfigured: otpDelivery.isSmsDeliveryConfigured(),
+    },
   };
 }
 
@@ -266,6 +356,11 @@ function setupPassword(password, options = {}) {
   }
   const check = validatePasswordStrength(password);
   if (!check.ok) return check;
+
+  const emailCheck = validateRecoveryEmail(options.recoveryEmail || "");
+  if (!emailCheck.ok) return emailCheck;
+  const phoneCheck = validateRecoveryPhone(options.recoveryPhone || "");
+  if (!phoneCheck.ok) return phoneCheck;
 
   const { salt: passwordSalt, hash: passwordHash } = hashSecret(check.value);
   const recoveryCode = generateRecoveryCode();
@@ -293,6 +388,10 @@ function setupPassword(password, options = {}) {
     securityQuestion: securityAnswerHash ? cleanQuestion : "",
     securityAnswerSalt,
     securityAnswerHash,
+    recoveryContacts: {
+      email: emailCheck.value,
+      phone: phoneCheck.value,
+    },
     failedAttempts: 0,
     lockoutUntil: 0,
     createdAt: nowIso,
@@ -303,6 +402,214 @@ function setupPassword(password, options = {}) {
   return {
     ok: true,
     recoveryCode,
+    status: getAuthStatus(),
+  };
+}
+
+function updateRecoveryContacts(currentPassword, { email, phone } = {}) {
+  const authCheck = verifyPassword(currentPassword);
+  if (!authCheck.ok) return authCheck;
+
+  const record = readAuthRecord();
+  const existing = resolveRecoveryContacts(record);
+  const nextEmailRaw = email !== undefined ? email : existing.email;
+  const nextPhoneRaw = phone !== undefined ? phone : existing.phone;
+
+  const emailCheck = validateRecoveryEmail(nextEmailRaw);
+  if (!emailCheck.ok) return emailCheck;
+  const phoneCheck = validateRecoveryPhone(nextPhoneRaw);
+  if (!phoneCheck.ok) return phoneCheck;
+
+  record.recoveryContacts = {
+    email: emailCheck.value,
+    phone: phoneCheck.value,
+  };
+  record.updatedAt = new Date().toISOString();
+  writeAuthRecord(record);
+
+  return {
+    ok: true,
+    contacts: getRecoveryContacts(),
+    status: getAuthStatus(),
+  };
+}
+
+async function requestPasswordResetOtp(channel = "email") {
+  const record = readAuthRecord();
+  if (!record) {
+    return { ok: false, notConfigured: true, error: "Password has not been set up yet." };
+  }
+  const lock = checkLockoutState(record);
+  if (lock.lockedOut) {
+    return {
+      ok: false,
+      lockedOut: true,
+      retryAfterSeconds: lock.retryAfterSeconds,
+      error: `Too many failed attempts. Try again in ${lock.retryAfterSeconds}s.`,
+    };
+  }
+
+  const ch = String(channel || "").trim().toLowerCase();
+  if (ch !== "email" && ch !== "phone") {
+    return { ok: false, error: "Recovery channel must be 'email' or 'phone'." };
+  }
+
+  const contacts = resolveRecoveryContacts(record);
+  const target = ch === "email" ? contacts.email : contacts.phone;
+  if (!target) {
+    return {
+      ok: false,
+      missingContact: true,
+      channel: ch,
+      fallbackAvailable: true,
+      error:
+        ch === "email"
+          ? "No registered recovery Email ID is configured yet. Use your Offline Backup Recovery Code below, or add an Email ID in Settings once unlocked."
+          : "No registered recovery Phone Number is configured yet. Use your Offline Backup Recovery Code below, or add a Phone Number in Settings once unlocked.",
+    };
+  }
+
+  const maskedTarget = ch === "email" ? maskEmail(target) : maskPhone(target);
+  const authKey = getAuthFilePath();
+  const now = Date.now();
+  const existingOtp = _pendingOtpByAuthPath.get(authKey);
+  if (existingOtp && now < existingOtp.expiresAt && now < existingOtp.resendAvailableAt) {
+    const waitSec = Math.max(1, Math.ceil((existingOtp.resendAvailableAt - now) / 1000));
+    return {
+      ok: false,
+      cooldownActive: true,
+      retryAfterSeconds: waitSec,
+      channel: ch,
+      maskedTarget,
+      error: `Please wait ${waitSec}s before requesting a new 6-digit code.`,
+    };
+  }
+
+  const ttlMs = getOtpTtlMs();
+  const cooldownMs = getOtpCooldownMs();
+  const expiresMinutes = Math.max(1, Math.round(ttlMs / 60000));
+  const code = crypto.randomInt(100000, 1000000).toString();
+
+  const delivery =
+    ch === "email"
+      ? await otpDelivery.sendOtpEmail({ to: target, code, expiresMinutes })
+      : await otpDelivery.sendOtpSms({ to: target, code, expiresMinutes });
+
+  if (!delivery.ok) {
+    return {
+      ok: false,
+      channel: ch,
+      maskedTarget,
+      gatewayNotConfigured: Boolean(delivery.gatewayNotConfigured),
+      deliveryFailed: Boolean(delivery.deliveryFailed),
+      fallbackAvailable: true,
+      error: `${delivery.error} You can recover access offline using your 8-character Backup Recovery Code.`,
+    };
+  }
+
+  const { salt: otpSalt, hash: otpHash } = hashSecret(code);
+  const issuedAt = Date.now();
+  _pendingOtpByAuthPath.set(authKey, {
+    channel: ch,
+    maskedTarget,
+    otpSalt,
+    otpHash,
+    createdAt: issuedAt,
+    expiresAt: issuedAt + ttlMs,
+    resendAvailableAt: issuedAt + cooldownMs,
+    attempts: 0,
+  });
+
+  return {
+    ok: true,
+    channel: ch,
+    maskedTarget,
+    expiresIn: Math.max(1, Math.round(ttlMs / 1000)),
+    cooldownSeconds: Math.max(1, Math.round(cooldownMs / 1000)),
+  };
+}
+
+function verifyOtpAndResetPassword({ code = "", newPassword = "" } = {}) {
+  const record = readAuthRecord();
+  if (!record) {
+    return { ok: false, notConfigured: true, error: "Password has not been set up yet." };
+  }
+  const lock = checkLockoutState(record);
+  if (lock.lockedOut) {
+    return {
+      ok: false,
+      lockedOut: true,
+      retryAfterSeconds: lock.retryAfterSeconds,
+      error: `Too many failed attempts. Try again in ${lock.retryAfterSeconds}s.`,
+    };
+  }
+
+  const normCode = String(code ?? "").replace(/[\s-]+/g, "").trim();
+  if (!/^\d{6}$/.test(normCode)) {
+    return { ok: false, error: "Please enter the exact 6-digit verification code." };
+  }
+
+  const strength = validatePasswordStrength(newPassword);
+  if (!strength.ok) return { ...strength, validationError: true };
+
+  const authKey = getAuthFilePath();
+  const pending = _pendingOtpByAuthPath.get(authKey);
+  if (!pending) {
+    return {
+      ok: false,
+      noActiveOtp: true,
+      error: "No active verification code. Request a new 6-digit code first.",
+    };
+  }
+
+  if (Date.now() > pending.expiresAt) {
+    _pendingOtpByAuthPath.delete(authKey);
+    return {
+      ok: false,
+      expired: true,
+      error: "Verification code expired (5-minute limit). Request a new 6-digit code.",
+    };
+  }
+
+  const valid = verifySecretHash(normCode, pending.otpSalt, pending.otpHash);
+  if (!valid) {
+    pending.attempts += 1;
+    if (pending.attempts >= OTP_MAX_ATTEMPTS) {
+      _pendingOtpByAuthPath.delete(authKey);
+      return {
+        ok: false,
+        invalidated: true,
+        attemptsRemaining: 0,
+        error: "Too many wrong attempts (3/3). Verification code invalidated — please request a new code.",
+      };
+    }
+    const left = OTP_MAX_ATTEMPTS - pending.attempts;
+    return {
+      ok: false,
+      attemptsRemaining: left,
+      error: `Incorrect 6-digit code (${left} ${left === 1 ? "attempt" : "attempts"} remaining before code invalidation).`,
+    };
+  }
+
+  // Single-use invalidation immediately upon successful verification
+  _pendingOtpByAuthPath.delete(authKey);
+
+  const { salt: passwordSalt, hash: passwordHash } = hashSecret(strength.value);
+  const newRecoveryCode = generateRecoveryCode();
+  const { salt: recoverySalt, hash: recoveryHash } = hashSecret(normalizeRecoveryCode(newRecoveryCode));
+
+  record.passwordSalt = passwordSalt;
+  record.passwordHash = passwordHash;
+  record.recoverySalt = recoverySalt;
+  record.recoveryHash = recoveryHash;
+  record.failedAttempts = 0;
+  record.lockoutUntil = 0;
+  record.updatedAt = new Date().toISOString();
+  writeAuthRecord(record);
+
+  return {
+    ok: true,
+    recoveryCode: newRecoveryCode,
     status: getAuthStatus(),
   };
 }
@@ -592,6 +899,7 @@ function verifyFaceDescriptor(liveDescriptor, threshold = DEFAULT_FACE_THRESHOLD
 module.exports = {
   MIN_PASSWORD_LENGTH,
   MAX_FAILED_ATTEMPTS,
+  OTP_MAX_ATTEMPTS,
   FACE_DESCRIPTOR_LENGTH,
   DEFAULT_FACE_THRESHOLD,
   getTuinAppDataDir,
@@ -599,7 +907,12 @@ module.exports = {
   isConfigured,
   isFaceEnrolled,
   getAuthStatus,
+  getRecoveryContacts,
+  maskEmail,
+  maskPhone,
   validatePasswordStrength,
+  validateRecoveryEmail,
+  validateRecoveryPhone,
   validateFaceDescriptor,
   euclideanDistance,
   setupPassword,
@@ -607,6 +920,9 @@ module.exports = {
   changePassword,
   regenerateRecoveryCode,
   updateSecurityQuestion,
+  updateRecoveryContacts,
+  requestPasswordResetOtp,
+  verifyOtpAndResetPassword,
   recoverWithProof,
   enrollFaceDescriptor,
   removeFaceDescriptor,

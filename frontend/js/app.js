@@ -1976,11 +1976,15 @@
     });
   }
 
-  function refreshSecurityTab() {
+  async function refreshSecurityTab() {
     const secRecoveryStatus = $("secRecoveryStatus");
     const secQuestionInput = $("secQuestionInput");
     const secFaceStatus = $("secFaceStatus");
     const btnSecRemoveFace = $("btnSecRemoveFace");
+    const secEmailInp = $("secRecoveryEmailInput");
+    const secPhoneInp = $("secRecoveryPhoneInput");
+    const secContactFb = $("secContactFeedback");
+
     if (secRecoveryStatus) {
       secRecoveryStatus.textContent = latestAuthStatus.hasSecurityQuestion
         ? `Security Question active: "${latestAuthStatus.securityQuestion}". Recovery Code is safely hashed (scrypt).`
@@ -1996,6 +2000,22 @@
     }
     if (secQuestionInput && latestAuthStatus.securityQuestion && !secQuestionInput.value) {
       secQuestionInput.value = latestAuthStatus.securityQuestion;
+    }
+
+    if (isSessionUnlocked && (secEmailInp || secPhoneInp)) {
+      try {
+        const res = await authFetch("/api/auth/recovery-contacts");
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          if (secEmailInp && !secEmailInp.value) secEmailInp.value = data.email || "";
+          if (secPhoneInp && !secPhoneInp.value) secPhoneInp.value = data.phone || "";
+          if (secContactFb) {
+            const emailMode = data.otpDelivery?.emailConfigured ? "SMTP Ready" : "SMTP Not Configured (Offline Backup Available)";
+            const phoneMode = data.otpDelivery?.phoneConfigured ? "SMS Webhook Ready" : "SMS Not Configured";
+            secContactFb.textContent = `Contacts saved in auth.json. Email Gateway: ${emailMode} | Phone Gateway: ${phoneMode}.`;
+          }
+        }
+      } catch {}
     }
   }
 
@@ -2109,6 +2129,7 @@
   wireEyeToggle("btnLockEye", "lockPasswordInput");
   wireEyeToggle("btnSetupEye", "setupPassInput");
   wireEyeToggle("btnRecoverEye", "recoverNewPassInput");
+  wireEyeToggle("btnOtpNewEye", "otpNewPassInput");
   wireEyeToggle("btnSecOldEye", "secOldPass");
   wireEyeToggle("btnSecNewEye", "secNewPass");
   wireEyeToggle("btnEnrollFaceEye", "enrollFacePassword");
@@ -2493,6 +2514,35 @@
     });
   }
 
+  if ($("btnSecSaveContacts")) {
+    $("btnSecSaveContacts").addEventListener("click", async () => {
+      const email = $("secRecoveryEmailInput")?.value.trim() || "";
+      const phone = $("secRecoveryPhoneInput")?.value.trim() || "";
+      const currentPassword = $("secRecoveryContactPass")?.value || "";
+      const fb = $("secContactFeedback");
+      if (!currentPassword) {
+        if (fb) fb.textContent = "Enter your Current Password below to save recovery contacts.";
+        return;
+      }
+      const res = await authFetch("/api/auth/recovery-contacts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, email, phone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        if (fb) fb.textContent = data.error || "Could not update recovery contacts.";
+        return;
+      }
+      latestAuthStatus = data.status || latestAuthStatus;
+      if ($("secRecoveryContactPass")) $("secRecoveryContactPass").value = "";
+      if (fb) {
+        fb.textContent = `Recovery contacts updated cleanly (Email: ${data.contacts?.maskedEmail || "Not set"}, Phone: ${data.contacts?.maskedPhone || "Not set"}).`;
+      }
+      if (secFeedback) secFeedback.textContent = "Recovery Email & Phone updated securely in auth.json!";
+    });
+  }
+
   if ($("btnSecSaveQA")) {
     $("btnSecSaveQA").addEventListener("click", async () => {
       const currentPassword = $("secCurrentForRecovery").value;
@@ -2541,7 +2591,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // Lock Screen Overlay (Unlock, First-Time Setup, Forgot Password Recovery)
+  // Lock Screen Overlay (Unlock, First-Time Setup, 6-Digit OTP & Backup Recovery)
   // -------------------------------------------------------------------------
   const tuinLockOverlay = $("tuinLockOverlay");
   const lockSubtitle = $("lockSubtitle");
@@ -2550,6 +2600,145 @@
   const lockSetupView = $("lockSetupView");
   const lockRecoveryCreatedView = $("lockRecoveryCreatedView");
   const lockRecoverView = $("lockRecoverView");
+
+  let selectedOtpChannel = "email";
+  let otpExpiryInterval = null;
+  let otpCooldownInterval = null;
+
+  function stopOtpTimers() {
+    if (otpExpiryInterval) {
+      clearInterval(otpExpiryInterval);
+      otpExpiryInterval = null;
+    }
+    if (otpCooldownInterval) {
+      clearInterval(otpCooldownInterval);
+      otpCooldownInterval = null;
+    }
+  }
+
+  function getOtpDigitBoxes() {
+    return Array.from(document.querySelectorAll("#otpDigitGroup .otp-digit-box"));
+  }
+
+  function clearOtpDigitBoxes() {
+    getOtpDigitBoxes().forEach((box) => {
+      box.value = "";
+    });
+  }
+
+  function getOtpCodeFromBoxes() {
+    return getOtpDigitBoxes()
+      .map((box) => (box.value || "").replace(/\D/g, ""))
+      .join("");
+  }
+
+  function setOtpChannel(channel) {
+    selectedOtpChannel = channel === "phone" ? "phone" : "email";
+    const emailBtn = $("btnOtpChannelEmail");
+    const phoneBtn = $("btnOtpChannelPhone");
+    if (emailBtn) emailBtn.classList.toggle("active", selectedOtpChannel === "email");
+    if (phoneBtn) phoneBtn.classList.toggle("active", selectedOtpChannel === "phone");
+  }
+
+  function setRecoverySubMode(subMode = "otp") {
+    const isOtp = subMode === "otp";
+    const otpSub = $("otpRecoverySubView");
+    const backupSub = $("backupRecoverySubView");
+    if (otpSub) otpSub.classList.toggle("hidden", !isOtp);
+    if (backupSub) backupSub.classList.toggle("hidden", isOtp);
+    if (isOtp) {
+      lockSubtitle.textContent = "Receive a 6-digit verification code on your registered Email or Phone.";
+    } else {
+      lockSubtitle.textContent = "Reset your Tuin password using your 8-character Backup Code or Security Question.";
+      $("recoverCodeInput")?.focus();
+    }
+  }
+
+  function startOtpCountdowns(expiresInSec = 300, cooldownSec = 60) {
+    stopOtpTimers();
+    let expiryLeft = Math.max(1, Number(expiresInSec) || 300);
+    let cooldownLeft = Math.max(1, Number(cooldownSec) || 60);
+
+    const expiryEl = $("otpExpiryTimer");
+    const resendBtn = $("btnResendOtpCode");
+
+    const renderExpiry = () => {
+      if (!expiryEl) return;
+      const m = String(Math.floor(expiryLeft / 60)).padStart(2, "0");
+      const s = String(expiryLeft % 60).padStart(2, "0");
+      expiryEl.textContent = expiryLeft > 0 ? `${m}:${s}` : "Expired";
+    };
+    const renderCooldown = () => {
+      if (!resendBtn) return;
+      if (cooldownLeft > 0) {
+        resendBtn.disabled = true;
+        resendBtn.textContent = `Resend Code (${cooldownLeft}s)`;
+      } else {
+        resendBtn.disabled = false;
+        resendBtn.textContent = "Resend Code";
+      }
+    };
+
+    renderExpiry();
+    renderCooldown();
+
+    otpExpiryInterval = setInterval(() => {
+      expiryLeft = Math.max(0, expiryLeft - 1);
+      renderExpiry();
+      if (expiryLeft === 0) {
+        clearInterval(otpExpiryInterval);
+        otpExpiryInterval = null;
+      }
+    }, 1000);
+
+    otpCooldownInterval = setInterval(() => {
+      cooldownLeft = Math.max(0, cooldownLeft - 1);
+      renderCooldown();
+      if (cooldownLeft === 0) {
+        clearInterval(otpCooldownInterval);
+        otpCooldownInterval = null;
+      }
+    }, 1000);
+  }
+
+  getOtpDigitBoxes().forEach((box, idx, all) => {
+    box.addEventListener("input", () => {
+      const digits = box.value.replace(/\D/g, "");
+      if (digits.length > 1) {
+        digits
+          .slice(0, all.length - idx)
+          .split("")
+          .forEach((d, offset) => {
+            all[idx + offset].value = d;
+          });
+        const nextIdx = Math.min(all.length - 1, idx + digits.length);
+        all[nextIdx].focus();
+        return;
+      }
+      box.value = digits;
+      if (digits && idx < all.length - 1) {
+        all[idx + 1].focus();
+      }
+    });
+    box.addEventListener("keydown", (e) => {
+      if (e.key === "Backspace" && !box.value && idx > 0) {
+        all[idx - 1].value = "";
+        all[idx - 1].focus();
+      } else if (e.key === "Enter") {
+        submitOtpReset();
+      }
+    });
+    box.addEventListener("paste", (e) => {
+      const pasted = (e.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, 6);
+      if (!pasted) return;
+      e.preventDefault();
+      pasted.split("").forEach((d, i) => {
+        if (all[i]) all[i].value = d;
+      });
+      const focusIdx = Math.min(all.length - 1, pasted.length - 1);
+      if (all[focusIdx]) all[focusIdx].focus();
+    });
+  });
 
   function setLockError(msg) {
     if (!msg) {
@@ -2563,6 +2752,7 @@
 
   function showLockScreen(mode = "unlock", infoMsg = "") {
     stopLockFaceScan();
+    if (mode !== "recover") stopOtpTimers();
     tuinLockOverlay.classList.remove("hidden");
     setLockError(infoMsg || "");
     lockUnlockView.classList.toggle("hidden", mode !== "unlock");
@@ -2579,13 +2769,26 @@
       lockSubtitle.textContent = "Create your private Tuin password (min 8 chars, spaces & Unicode supported).";
       $("setupPassInput")?.focus();
     } else if (mode === "recover") {
-      lockSubtitle.textContent = "Reset your Tuin password using your Recovery Code or Security Question.";
+      const emailHint = $("otpEmailHint");
+      const phoneHint = $("otpPhoneHint");
+      if (emailHint) emailHint.textContent = latestAuthStatus.maskedRecoveryEmail || "Not configured";
+      if (phoneHint) phoneHint.textContent = latestAuthStatus.maskedRecoveryPhone || "Not configured";
+      const defaultChannel = !latestAuthStatus.hasRecoveryEmail && latestAuthStatus.hasRecoveryPhone ? "phone" : "email";
+      setOtpChannel(defaultChannel);
+
+      if ($("otpStep2Group")) $("otpStep2Group").classList.add("hidden");
+      if ($("otpDispatchNotice")) {
+        $("otpDispatchNotice").textContent = "";
+        $("otpDispatchNotice").classList.add("hidden");
+      }
+      clearOtpDigitBoxes();
+
       const hasSQ = Boolean(latestAuthStatus.hasSecurityQuestion && latestAuthStatus.securityQuestion);
       $("recoverSecQGroup").classList.toggle("hidden", !hasSQ);
       if (hasSQ) {
         $("recoverSecQuestionLabel").textContent = `Security Question: ${latestAuthStatus.securityQuestion}`;
       }
-      $("recoverCodeInput")?.focus();
+      setRecoverySubMode("otp");
     } else if (mode === "recovery_created") {
       lockSubtitle.textContent = "Password saved! Keep this one-time Recovery Code safe before continuing.";
     } else {
@@ -2597,6 +2800,80 @@
         startLockFaceScan();
       }
     }
+  }
+
+  async function requestOtpCode() {
+    setLockError("");
+    const sendBtn = $("btnSendOtpCode");
+    const notice = $("otpDispatchNotice");
+    if (sendBtn) {
+      sendBtn.disabled = true;
+      sendBtn.textContent = "Sending 6-Digit Code...";
+    }
+    try {
+      const res = await fetch("/api/auth/forgot/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: selectedOtpChannel }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setLockError(data.error || "Could not send 6-digit verification code.");
+        if (notice && (data.fallbackAvailable || data.gatewayNotConfigured || data.missingContact)) {
+          notice.textContent = "Tip: Click 'Use Offline Backup Recovery Code' below to recover anytime offline.";
+          notice.classList.remove("hidden");
+        }
+        return;
+      }
+
+      if (notice) {
+        notice.textContent = `6-digit code sent to ${data.maskedTarget}. Check your ${data.channel === "phone" ? "SMS messages" : "inbox"}.`;
+        notice.classList.remove("hidden");
+      }
+      if ($("otpStep2Group")) $("otpStep2Group").classList.remove("hidden");
+      clearOtpDigitBoxes();
+      startOtpCountdowns(data.expiresIn || 300, data.cooldownSeconds || 60);
+      getOtpDigitBoxes()[0]?.focus();
+    } finally {
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Send 6-Digit Code";
+      }
+    }
+  }
+
+  async function submitOtpReset() {
+    setLockError("");
+    const code = getOtpCodeFromBoxes();
+    const newPassword = $("otpNewPassInput")?.value || "";
+    const confirmPassword = $("otpConfirmPassInput")?.value || "";
+    if (code.length !== 6) {
+      setLockError("Please enter all 6 digits of your verification code.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setLockError("New passwords do not match.");
+      return;
+    }
+    const res = await fetch("/api/auth/forgot/verify-reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, newPassword, confirmPassword }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      setLockError(data.error || "Verification failed.");
+      return;
+    }
+    stopOtpTimers();
+    clearOtpDigitBoxes();
+    if ($("otpNewPassInput")) $("otpNewPassInput").value = "";
+    if ($("otpConfirmPassInput")) $("otpConfirmPassInput").value = "";
+    authSessionToken = data.token;
+    latestAuthStatus = data.status || latestAuthStatus;
+    isSessionUnlocked = true;
+    $("lockCreatedRecoveryCode").textContent = `NEW RECOVERY CODE: ${data.recoveryCode}`;
+    showLockScreen("recovery_created");
   }
 
   async function submitUnlock() {
@@ -2638,6 +2915,8 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         password,
+        recoveryEmail: $("setupEmailInput")?.value.trim() || "",
+        recoveryPhone: $("setupPhoneInput")?.value.trim() || "",
         securityQuestion: $("setupSecQInput").value.trim(),
         securityAnswer: $("setupSecAInput").value,
       }),
@@ -2652,6 +2931,8 @@
     isSessionUnlocked = true;
     $("setupPassInput").value = "";
     $("setupConfirmInput").value = "";
+    if ($("setupEmailInput")) $("setupEmailInput").value = "";
+    if ($("setupPhoneInput")) $("setupPhoneInput").value = "";
     $("setupSecAInput").value = "";
     $("lockCreatedRecoveryCode").textContent = `RECOVERY CODE: ${data.recoveryCode}`;
     showLockScreen("recovery_created");
@@ -2700,6 +2981,33 @@
   $("btnLockBack").addEventListener("click", () => showLockScreen("unlock"));
   $("btnLockSetup").addEventListener("click", submitFirstSetup);
   $("btnLockRecover").addEventListener("click", submitRecoveryReset);
+  if ($("btnOtpChannelEmail")) {
+    $("btnOtpChannelEmail").addEventListener("click", () => setOtpChannel("email"));
+  }
+  if ($("btnOtpChannelPhone")) {
+    $("btnOtpChannelPhone").addEventListener("click", () => setOtpChannel("phone"));
+  }
+  if ($("btnSendOtpCode")) {
+    $("btnSendOtpCode").addEventListener("click", requestOtpCode);
+  }
+  if ($("btnResendOtpCode")) {
+    $("btnResendOtpCode").addEventListener("click", requestOtpCode);
+  }
+  if ($("btnVerifyOtpReset")) {
+    $("btnVerifyOtpReset").addEventListener("click", submitOtpReset);
+  }
+  if ($("btnSwitchToBackupRecover")) {
+    $("btnSwitchToBackupRecover").addEventListener("click", () => {
+      setLockError("");
+      setRecoverySubMode("backup");
+    });
+  }
+  if ($("btnSwitchToOtpRecover")) {
+    $("btnSwitchToOtpRecover").addEventListener("click", () => {
+      setLockError("");
+      setRecoverySubMode("otp");
+    });
+  }
   $("btnEnterAfterRecovery").addEventListener("click", () => {
     tuinLockOverlay.classList.add("hidden");
     startUnlockedSession();

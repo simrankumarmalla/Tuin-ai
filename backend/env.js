@@ -46,6 +46,10 @@ function loadEnv() {
   const secureEnvPath = getSecureEnvPath();
   const loadedSecure = parseAndApplyEnvFile(secureEnvPath);
 
+  if (process.env.TUIN_ENV_FILE) {
+    return;
+  }
+
   const workspaceEnvPath = path.join(BASE_DIR, ".env");
   const loadedWorkspace = parseAndApplyEnvFile(workspaceEnvPath);
 

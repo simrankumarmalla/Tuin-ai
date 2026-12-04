@@ -38,7 +38,8 @@ function printBanner() {
   console.log("  3 — Silent Text-Only Chat (Terminal)");
   console.log("  4 — Launch Tuin Pink Visual TUI (3D Heart + Avatar + Full UI)");
   console.log("  5 — Exit");
-  console.log("  face setup — Enroll or remove offline Face ID");
+  console.log("  face setup     — Enroll or remove offline Face ID");
+  console.log("  recovery setup — Set or update recovery Email & Phone for OTP");
   console.log("================================================================");
 }
 
@@ -211,10 +212,18 @@ async function runFirstTimeSetup() {
     if (secQ) {
       secA = await promptInput("Security Question Answer: ", { mask: true });
     }
+    const recEmail = (
+      await promptInput("Optional Recovery Email for 6-digit OTP (Enter to skip): ", { mask: false })
+    ).trim();
+    const recPhone = (
+      await promptInput("Optional Recovery Phone for 6-digit OTP (Enter to skip): ", { mask: false })
+    ).trim();
 
     const setup = auth.setupPassword(pwd, {
       securityQuestion: secQ,
       securityAnswer: secA,
+      recoveryEmail: recEmail,
+      recoveryPhone: recPhone,
     });
     if (!setup.ok) {
       console.log(`[!] ${setup.error}`);
@@ -248,23 +257,113 @@ async function runChangePasswordFlow() {
   return true;
 }
 
+async function runRecoveryContactSetup() {
+  console.log("\n--- Recovery Email & Phone Setup (6-Digit OTP) ---");
+  const current = auth.getRecoveryContacts();
+  console.log(`Current Email: ${current.maskedEmail || "Not configured"}`);
+  console.log(`Current Phone: ${current.maskedPhone || "Not configured"}`);
+  const pwd = await promptInput("Confirm Current Password: ", { mask: true });
+  const check = auth.verifyPassword(pwd);
+  if (!check.ok) {
+    console.log(`[!] ${check.error}\n`);
+    return false;
+  }
+  const email = (
+    await promptInput(`Recovery Email (Enter to keep '${current.email || "empty"}'): `, { mask: false })
+  ).trim();
+  const phone = (
+    await promptInput(`Recovery Phone (Enter to keep '${current.phone || "empty"}'): `, { mask: false })
+  ).trim();
+
+  const res = auth.updateRecoveryContacts(pwd, {
+    email: email || current.email,
+    phone: phone || current.phone,
+  });
+  if (!res.ok) {
+    console.log(`[!] ${res.error}\n`);
+    return false;
+  }
+  console.log(
+    `[SUCCESS] Recovery contacts saved (Email: ${res.contacts.maskedEmail || "Not set"}, Phone: ${res.contacts.maskedPhone || "Not set"}).\n`
+  );
+  return true;
+}
+
 async function runForgotPasswordFlow() {
   const status = auth.getAuthStatus();
-  console.log("\n--- Tuin Password Recovery ---");
+  console.log("\n--- Tuin Password Recovery (OWASP 6-Digit OTP / Backup) ---");
   if (status.lockedOut) {
     console.log(`[!] Locked for ${status.retryAfterSeconds}s due to repeated failures.\n`);
     return false;
+  }
+
+  const emailLabel = status.maskedRecoveryEmail || "Not configured";
+  const phoneLabel = status.maskedRecoveryPhone || "Not configured";
+  console.log("Choose where to send your 6-digit verification code:");
+  console.log(`  [1] Email (${emailLabel})`);
+  console.log(`  [2] Phone (${phoneLabel})`);
+  console.log("  [3] Offline Backup Code");
+
+  const method = (await promptInput("Select [1/2/3]: ", { mask: false })).trim();
+
+  if (method === "1" || method === "2") {
+    const channel = method === "1" ? "email" : "phone";
+    const otpReq = await auth.requestPasswordResetOtp(channel);
+    if (!otpReq.ok) {
+      console.log(`[!] ${otpReq.error}`);
+      if (!otpReq.fallbackAvailable && !otpReq.missingContact && !otpReq.gatewayNotConfigured) {
+        console.log("");
+        return false;
+      }
+      const useFallback = (
+        await promptInput("Switch to Offline Backup Code recovery now? [y/N]: ", { mask: false })
+      )
+        .trim()
+        .toLowerCase();
+      if (useFallback !== "y" && useFallback !== "yes") {
+        console.log("");
+        return false;
+      }
+    } else {
+      console.log(
+        `[OTP SENT] 6-digit verification code sent to ${otpReq.maskedTarget} (expires in 5 min).`
+      );
+      while (true) {
+        const otpCode = (
+          await promptInput("Enter 6-digit verification code: ", { mask: false })
+        ).trim();
+        const newPwd = await promptInput("New Password (>= 8 chars): ", { mask: true });
+        const confirm = await promptInput("Confirm New Password: ", { mask: true });
+        if (newPwd !== confirm) {
+          console.log("[!] New passwords did not match.\n");
+          return false;
+        }
+        const verifyRes = auth.verifyOtpAndResetPassword({ code: otpCode, newPassword: newPwd });
+        if (!verifyRes.ok) {
+          console.log(`[!] ${verifyRes.error}`);
+          if (verifyRes.attemptsRemaining && verifyRes.attemptsRemaining > 0) {
+            continue;
+          }
+          console.log("");
+          return false;
+        }
+        console.log("\n[SUCCESS] Password reset cleanly via 6-digit OTP and unlocked!");
+        console.log(`  NEW ONE-TIME 8-CHAR RECOVERY CODE: ${verifyRes.recoveryCode}`);
+        console.log("  Please save your new recovery code safely.\n");
+        return true;
+      }
+    }
   }
 
   let recoveryCode = "";
   let securityAnswer = "";
 
   if (status.hasSecurityQuestion) {
-    console.log("Choose recovery verification:");
+    console.log("Choose offline backup verification:");
     console.log("  1 — Enter 8-character Recovery Code");
     console.log(`  2 — Answer Security Question ("${status.securityQuestion}")`);
-    const method = (await promptInput("Select [1/2]: ", { mask: false })).trim();
-    if (method === "2") {
+    const backupMethod = (await promptInput("Select [1/2]: ", { mask: false })).trim();
+    if (backupMethod === "2") {
       securityAnswer = await promptInput("Security Answer: ", { mask: true });
     } else {
       recoveryCode = await promptInput("8-Character Recovery Code: ", { mask: false });
@@ -668,7 +767,7 @@ async function main() {
     printBanner();
 
     const answer = await promptInput(
-      "\nChoose mode [1-5] or type 'face setup' and press Enter (default 4): ",
+      "\nChoose mode [1-5], 'face setup', or 'recovery setup' and press Enter (default 4): ",
       { mask: false }
     );
 
@@ -677,6 +776,9 @@ async function main() {
 
     if (choice === "face setup" || choice === "face") {
       await runCliFaceSetup();
+      continue;
+    } else if (choice === "recovery setup" || choice === "recovery") {
+      await runRecoveryContactSetup();
       continue;
     } else if (choice === "1") {
       const chatRl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -721,4 +823,10 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { printBanner, ensureCliAuthenticated, runCliFaceScanBridge };
+module.exports = {
+  printBanner,
+  ensureCliAuthenticated,
+  runCliFaceScanBridge,
+  runForgotPasswordFlow,
+  runRecoveryContactSetup,
+};

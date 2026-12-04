@@ -184,6 +184,11 @@ function revokeSessionToken(req) {
   }
 }
 
+function revokeAllSessions() {
+  _activeSessionTokens.clear();
+  _activeMemoryTokens.clear();
+}
+
 function isValidLocalHostHeader(req) {
   const hostHeader = String(req?.headers?.host || "").trim().toLowerCase();
   if (!hostHeader) return false;
@@ -410,6 +415,8 @@ async function handleRequest(req, res) {
         const result = auth.setupPassword(body.password, {
           securityQuestion: body.securityQuestion,
           securityAnswer: body.securityAnswer,
+          recoveryEmail: body.recoveryEmail,
+          recoveryPhone: body.recoveryPhone,
         });
         if (!result.ok) {
           return sendJson(res, 400, { ok: false, error: result.error });
@@ -463,6 +470,62 @@ async function handleRequest(req, res) {
             : {};
           return sendJson(res, status, result, headers);
         }
+        revokeAllSessions();
+        const token = issueSessionToken();
+        return sendJson(res, 200, {
+          ok: true,
+          token,
+          recoveryCode: result.recoveryCode,
+          status: result.status,
+        });
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (pathname === "/api/auth/forgot/request" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const result = await auth.requestPasswordResetOtp(body.channel);
+        if (!result.ok) {
+          const status = result.lockedOut || result.cooldownActive
+            ? 429
+            : result.gatewayNotConfigured || result.deliveryFailed
+              ? 503
+              : 400;
+          const headers = result.retryAfterSeconds
+            ? { "Retry-After": String(result.retryAfterSeconds) }
+            : {};
+          return sendJson(res, status, result, headers);
+        }
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (pathname === "/api/auth/forgot/verify-reset" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        if (body.confirmPassword !== undefined && body.newPassword !== body.confirmPassword) {
+          return sendJson(res, 400, { ok: false, error: "New password and confirmation do not match." });
+        }
+        const result = auth.verifyOtpAndResetPassword({
+          code: body.code,
+          newPassword: body.newPassword,
+        });
+        if (!result.ok) {
+          const status = result.lockedOut
+            ? 429
+            : result.validationError || result.noActiveOtp
+              ? 400
+              : 401;
+          const headers = result.retryAfterSeconds
+            ? { "Retry-After": String(result.retryAfterSeconds) }
+            : {};
+          return sendJson(res, status, result, headers);
+        }
+        revokeAllSessions();
         const token = issueSessionToken();
         return sendJson(res, 200, {
           ok: true,
@@ -560,6 +623,30 @@ async function handleRequest(req, res) {
         if (!result.ok) {
           const status = result.lockedOut ? 429 : 400;
           return sendJson(res, status, result);
+        }
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (pathname === "/api/auth/recovery-contacts" && req.method === "GET") {
+      return sendJson(res, 200, { ok: true, ...auth.getRecoveryContacts() });
+    }
+
+    if (pathname === "/api/auth/recovery-contacts" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const result = auth.updateRecoveryContacts(body.currentPassword, {
+          email: body.email,
+          phone: body.phone,
+        });
+        if (!result.ok) {
+          const status = result.lockedOut ? 429 : 400;
+          const headers = result.retryAfterSeconds
+            ? { "Retry-After": String(result.retryAfterSeconds) }
+            : {};
+          return sendJson(res, status, result, headers);
         }
         return sendJson(res, 200, result);
       } catch (err) {
