@@ -2698,12 +2698,19 @@
 
   function setRecoverySubMode(subMode = "otp") {
     const isOtp = subMode === "otp";
+    const isReg = subMode === "register";
+    const isBackup = subMode === "backup";
     const otpSub = $("otpRecoverySubView");
     const backupSub = $("backupRecoverySubView");
+    const regSub = $("registerContactsSubView");
     if (otpSub) otpSub.classList.toggle("hidden", !isOtp);
-    if (backupSub) backupSub.classList.toggle("hidden", isOtp);
+    if (backupSub) backupSub.classList.toggle("hidden", !isBackup);
+    if (regSub) regSub.classList.toggle("hidden", !isReg);
     if (isOtp) {
       lockSubtitle.textContent = "Receive a 6-digit verification code on your registered Email or Phone.";
+    } else if (isReg) {
+      lockSubtitle.textContent = "Confirm your current password to register your Email ID & Phone Number.";
+      $("regContactCurrentPass")?.focus();
     } else {
       lockSubtitle.textContent = "Reset your Tuin password using your 8-character Backup Code or Security Question.";
       $("recoverCodeInput")?.focus();
@@ -3064,6 +3071,73 @@
   }
   if ($("btnVerifyOtpReset")) {
     $("btnVerifyOtpReset").addEventListener("click", submitOtpReset);
+  }
+  async function submitLockSaveContacts() {
+    setLockError("");
+    const currentPassword = $("regContactCurrentPass")?.value || "";
+    const email = $("regContactEmail")?.value.trim() || "";
+    const phone = $("regContactPhone")?.value.trim() || "";
+    if (!currentPassword) {
+      setLockError("Enter your Current Password to register recovery contacts.");
+      return;
+    }
+    if (!email && !phone) {
+      setLockError("Enter at least a Recovery Email ID or Phone Number.");
+      return;
+    }
+    const loginRes = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: currentPassword }),
+    });
+    const loginData = await loginRes.json().catch(() => ({}));
+    if (!loginRes.ok || !loginData.ok || !loginData.token) {
+      setLockError(loginData.error || "Incorrect current password.");
+      return;
+    }
+    authSessionToken = loginData.token;
+    const saveRes = await authFetch("/api/auth/recovery-contacts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        currentPassword,
+        email: email || undefined,
+        phone: phone || undefined,
+      }),
+    });
+    const saveData = await saveRes.json().catch(() => ({}));
+    await authFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    authSessionToken = "";
+    if (!saveRes.ok || !saveData.ok) {
+      setLockError(saveData.error || "Could not save recovery Email & Phone.");
+      return;
+    }
+    latestAuthStatus = saveData.status || latestAuthStatus;
+    if ($("regContactCurrentPass")) $("regContactCurrentPass").value = "";
+    if ($("otpEmailHint")) $("otpEmailHint").textContent = latestAuthStatus.maskedRecoveryEmail || "Not configured";
+    if ($("otpPhoneHint")) $("otpPhoneHint").textContent = latestAuthStatus.maskedRecoveryPhone || "Not configured";
+    setOtpChannel(phone ? "phone" : "email");
+    setRecoverySubMode("otp");
+    if ($("otpDispatchNotice")) {
+      $("otpDispatchNotice").textContent = `Saved! Email: ${latestAuthStatus.maskedRecoveryEmail || "Not set"} | Phone: ${latestAuthStatus.maskedRecoveryPhone || "Not set"}.`;
+      $("otpDispatchNotice").classList.remove("hidden");
+    }
+  }
+
+  if ($("btnSwitchToRegisterContacts")) {
+    $("btnSwitchToRegisterContacts").addEventListener("click", () => {
+      setLockError("");
+      setRecoverySubMode("register");
+    });
+  }
+  if ($("btnBackToOtpFromRegister")) {
+    $("btnBackToOtpFromRegister").addEventListener("click", () => {
+      setLockError("");
+      setRecoverySubMode("otp");
+    });
+  }
+  if ($("btnLockSaveContacts")) {
+    $("btnLockSaveContacts").addEventListener("click", submitLockSaveContacts);
   }
   if ($("btnSwitchToBackupRecover")) {
     $("btnSwitchToBackupRecover").addEventListener("click", () => {

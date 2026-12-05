@@ -34,7 +34,10 @@ function validateRecoveryEmail(raw) {
 }
 
 function validateRecoveryPhone(raw) {
-  const cleaned = String(raw ?? "").trim().replace(/[\s\-()]/g, "");
+  const cleaned = String(raw ?? "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, "")
+    .trim()
+    .replace(/[\s\-().]/g, "");
   if (!cleaned) return { ok: true, value: "" };
   if (!/^\+?\d{7,15}$/.test(cleaned)) {
     return { ok: false, error: "Phone number must contain 7 to 15 digits (optional + country code)." };

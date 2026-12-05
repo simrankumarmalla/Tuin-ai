@@ -257,22 +257,25 @@ async function runChangePasswordFlow() {
   return true;
 }
 
-async function runRecoveryContactSetup() {
+async function runRecoveryContactSetup(preVerifiedPassword = "") {
   console.log("\n--- Recovery Email & Phone Setup (6-Digit OTP) ---");
   const current = auth.getRecoveryContacts();
   console.log(`Current Email: ${current.maskedEmail || "Not configured"}`);
   console.log(`Current Phone: ${current.maskedPhone || "Not configured"}`);
-  const pwd = await promptInput("Confirm Current Password: ", { mask: true });
-  const check = auth.verifyPassword(pwd);
-  if (!check.ok) {
-    console.log(`[!] ${check.error}\n`);
-    return false;
+  let pwd = preVerifiedPassword;
+  if (!pwd) {
+    pwd = await promptInput("Confirm Current Password: ", { mask: true });
+    const check = auth.verifyPassword(pwd);
+    if (!check.ok) {
+      console.log(`[!] ${check.error}\n`);
+      return false;
+    }
   }
   const email = (
-    await promptInput(`Recovery Email (Enter to keep '${current.email || "empty"}'): `, { mask: false })
+    await promptInput(`Recovery Email ID (e.g. name@gmail.com; Enter to keep '${current.email || "empty"}'): `, { mask: false })
   ).trim();
   const phone = (
-    await promptInput(`Recovery Phone (Enter to keep '${current.phone || "empty"}'): `, { mask: false })
+    await promptInput(`Recovery Phone (e.g. +919876543210; Enter to keep '${current.phone || "empty"}'): `, { mask: false })
   ).trim();
 
   const res = auth.updateRecoveryContacts(pwd, {
@@ -283,9 +286,18 @@ async function runRecoveryContactSetup() {
     console.log(`[!] ${res.error}\n`);
     return false;
   }
+  const smtpReady = res.contacts?.otpDelivery?.emailConfigured;
+  const smsReady = res.contacts?.otpDelivery?.phoneConfigured;
   console.log(
-    `[SUCCESS] Recovery contacts saved (Email: ${res.contacts.maskedEmail || "Not set"}, Phone: ${res.contacts.maskedPhone || "Not set"}).\n`
+    `[SUCCESS] Recovery contacts saved (Email: ${res.contacts.maskedEmail || "Not set"}, Phone: ${res.contacts.maskedPhone || "Not set"}).`
   );
+  if (!smtpReady || !smsReady) {
+    console.log(
+      `[Note] Saved to auth.json! To deliver live 6-digit OTPs, also set ${!smtpReady ? "TUIN_SMTP_USER/TUIN_SMTP_PASS " : ""}${!smsReady ? "TUIN_SMS_WEBHOOK_URL " : ""}in %LOCALAPPDATA%\\TuinAI\\.env.\n`
+    );
+  } else {
+    console.log("");
+  }
   return true;
 }
 
@@ -487,7 +499,11 @@ function runCliFaceScanBridge({ mode = "verify", timeoutMs = 8000 } = {}) {
             finish(valid.ok ? { ok: true, descriptor: valid.value } : { ok: false, error: valid.error });
             return;
           }
-          const verifyRes = auth.verifyFaceDescriptor(body.descriptor);
+          const verifyRes = auth.verifyFaceDescriptor(
+            body.descriptor,
+            auth.DEFAULT_FACE_THRESHOLD,
+            { trackFailures: false }
+          );
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ matched: verifyRes.ok, stop: Boolean(verifyRes.lockedOut) }));
           if (verifyRes.ok) {
@@ -538,6 +554,8 @@ function runCliFaceScanBridge({ mode = "verify", timeoutMs = 8000 } = {}) {
           "--headless=new",
           "--use-fake-ui-for-media-stream",
           "--disable-gpu-sandbox",
+          "--disable-extensions",
+          "--disable-sync",
           "--no-first-run",
           "--no-default-browser-check",
           `--user-data-dir=${tempUserDir}`,
@@ -658,8 +676,8 @@ async function runCliFaceSetup() {
     return;
   }
 
-  console.log("[Face ID] Look into your laptop camera to enroll Simran (up to 15s)...");
-  const bridge = runCliFaceScanBridge({ mode: "enroll", timeoutMs: 15000 });
+  console.log("[Face ID] Look into your laptop camera to enroll Simran (up to 25s)...");
+  const bridge = runCliFaceScanBridge({ mode: "enroll", timeoutMs: 25000 });
   const scanRes = await bridge.promise;
   if (!scanRes.ok || !scanRes.descriptor) {
     console.log(`[!] Could not enroll Face ID: ${scanRes.error || "No face detected"}\n`);
@@ -679,11 +697,16 @@ async function ensureCliAuthenticated() {
   }
 
   const initialStatus = auth.getAuthStatus();
+  if (!initialStatus.hasRecoveryEmail || !initialStatus.hasRecoveryPhone) {
+    console.log(
+      "[Tip] Recovery Email/Phone not set yet — type 'register' (or 'recovery setup' after unlock) to add them for Forgot Password."
+    );
+  }
   if (!initialStatus.lockedOut && auth.isFaceEnrolled()) {
     console.log(
       "[Face ID] Scanning webcam for Simran... (or press Enter / type password to unlock manually)"
     );
-    const bridge = runCliFaceScanBridge({ mode: "verify", timeoutMs: 8000 });
+    const bridge = runCliFaceScanBridge({ mode: "verify", timeoutMs: 18000 });
     const manual = promptInputWithAbort("", { mask: true });
 
     const winner = await Promise.race([
@@ -700,17 +723,20 @@ async function ensureCliAuthenticated() {
       if (winner.res.lockedOut) {
         console.log(`\n[LOCKOUT] ${winner.res.error}`);
       } else {
-        console.log("\n[Face ID] No matching face within 8s — falling back to password unlock.");
+        console.log("\n[Face ID] No matching face within 18s — falling back to password unlock.");
       }
     } else {
       bridge.abort();
       const typed = String(winner.res?.value || "");
       const cmd = typed.trim().toLowerCase();
-      if (cmd === "forgot password") {
+      if (cmd === "forgot password" || cmd === "forgot") {
         const recovered = await runForgotPasswordFlow();
         if (recovered) return true;
-      } else if (cmd === "change pass") {
+      } else if (cmd === "change pass" || cmd === "change password") {
         await runChangePasswordFlow();
+      } else if (["recovery setup", "register", "register recovery", "register email", "register phone", "setup recovery"].includes(cmd)) {
+        const okReg = await runRecoveryContactSetup();
+        if (okReg) return true;
       } else if (typed.length > 0) {
         const passRes = auth.verifyPassword(typed);
         if (passRes.ok) {
@@ -733,18 +759,22 @@ async function ensureCliAuthenticated() {
     }
 
     const input = await promptInput(
-      "Enter Tuin Password (or type 'forgot password' / 'change pass'): ",
+      "Enter Tuin Password (or type 'forgot password' / 'change pass' / 'register'): ",
       { mask: true }
     );
     const cmd = input.trim().toLowerCase();
 
-    if (cmd === "forgot password") {
+    if (cmd === "forgot password" || cmd === "forgot") {
       const recovered = await runForgotPasswordFlow();
       if (recovered) return true;
       continue;
     }
-    if (cmd === "change pass") {
+    if (cmd === "change pass" || cmd === "change password") {
       await runChangePasswordFlow();
+      continue;
+    }
+    if (["recovery setup", "register", "register recovery", "register email", "register phone", "setup recovery"].includes(cmd)) {
+      await runRecoveryContactSetup();
       continue;
     }
 
@@ -777,7 +807,7 @@ async function main() {
     if (choice === "face setup" || choice === "face") {
       await runCliFaceSetup();
       continue;
-    } else if (choice === "recovery setup" || choice === "recovery") {
+    } else if (["recovery setup", "recovery", "register", "register recovery", "register email", "register phone"].includes(choice)) {
       await runRecoveryContactSetup();
       continue;
     } else if (choice === "1") {

@@ -39,67 +39,87 @@
         return;
       }
 
-      statusEl.textContent = "Loading local models...";
-      await Promise.all([
-        window.faceapi.nets.tinyFaceDetector.loadFromUri("/models"),
-        window.faceapi.nets.faceLandmark68TinyNet.loadFromUri("/models"),
-        window.faceapi.nets.faceRecognitionNet.loadFromUri("/models"),
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+      statusEl.textContent = "Loading local models & webcam...";
+      if (window.faceapi?.tf?.setBackend) {
+        try {
+          await window.faceapi.tf.setBackend("cpu");
+          await window.faceapi.tf.ready();
+        } catch {}
+      }
+
+      const [, stream] = await Promise.all([
+        Promise.all([
+          window.faceapi.nets.tinyFaceDetector.loadFromUri("/models"),
+          window.faceapi.nets.faceLandmark68TinyNet.loadFromUri("/models"),
+          window.faceapi.nets.faceRecognitionNet.loadFromUri("/models"),
+        ]),
+        navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: "user" },
+          audio: false,
+        }),
       ]);
 
-      statusEl.textContent = "Starting webcam...";
-      activeStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
-        audio: false,
-      });
+      activeStream = stream;
       video.srcObject = activeStream;
       await new Promise((res) => {
         if (video.readyState >= 2) return res();
         video.onloadeddata = () => res();
-        setTimeout(res, 1500);
+        setTimeout(res, 2000);
       });
       await video.play().catch(() => {});
+      // Let laptop webcam auto-exposure stabilize briefly before frame capture
+      await new Promise((r) => setTimeout(r, 400));
 
       const opts = new window.faceapi.TinyFaceDetectorOptions({
         inputSize: 224,
-        scoreThreshold: 0.45,
+        scoreThreshold: 0.35,
       });
 
+      statusEl.textContent = mode === "enroll" ? "Capturing face frames..." : "Scanning for your face...";
       const started = Date.now();
       const collected = [];
 
       while (Date.now() - started < timeoutMs) {
-        const det = await window.faceapi
-          .detectSingleFace(video, opts)
-          .withFaceLandmarks(true)
-          .withFaceDescriptor();
+        if (video.readyState >= 2 && video.videoWidth > 0) {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const det = await window.faceapi
+            .detectSingleFace(canvas, opts)
+            .withFaceLandmarks(true)
+            .withFaceDescriptor();
 
-        if (det && det.descriptor && det.descriptor.length === 128) {
-          const vec = Array.from(det.descriptor);
-          if (mode === "enroll") {
-            collected.push(vec);
-            statusEl.textContent = `Captured frame ${collected.length}/3`;
-            if (collected.length >= 3) {
-              const avg = new Array(128).fill(0);
-              for (const sample of collected) {
-                for (let i = 0; i < 128; i++) avg[i] += sample[i];
+          if (det && det.descriptor && det.descriptor.length === 128) {
+            const vec = Array.from(det.descriptor);
+            if (mode === "enroll") {
+              collected.push(vec);
+              statusEl.textContent = `Captured frame ${collected.length}/3`;
+              if (collected.length >= 3) {
+                const avg = new Array(128).fill(0);
+                for (const sample of collected) {
+                  for (let i = 0; i < 128; i++) avg[i] += sample[i];
+                }
+                for (let i = 0; i < 128; i++) avg[i] /= collected.length;
+                stopCamera();
+                await reportCallback({ ok: true, descriptor: avg });
+                return;
               }
-              for (let i = 0; i < 128; i++) avg[i] /= collected.length;
-              stopCamera();
-              await reportCallback({ ok: true, descriptor: avg });
-              return;
-            }
-            await new Promise((r) => setTimeout(r, 250));
-            continue;
-          } else {
-            statusEl.textContent = "Verifying face...";
-            const resp = await reportCallback({ descriptor: vec });
-            if (resp && (resp.matched || resp.stop)) {
-              stopCamera();
-              return;
+              await new Promise((r) => setTimeout(r, 180));
+              continue;
+            } else {
+              statusEl.textContent = "Verifying face...";
+              const resp = await reportCallback({ descriptor: vec });
+              if (resp && (resp.matched || resp.stop)) {
+                stopCamera();
+                return;
+              }
             }
           }
         }
-        await new Promise((r) => setTimeout(r, 350));
+        await new Promise((r) => setTimeout(r, 250));
       }
 
       stopCamera();
