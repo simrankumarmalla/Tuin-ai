@@ -372,6 +372,12 @@ function setupPassword(password, options = {}) {
 
   const cleanQuestion = String(options.securityQuestion || "").trim().slice(0, 200);
   const cleanAnswer = normalizeSecurityAnswer(options.securityAnswer || "");
+  if (cleanQuestion && cleanAnswer.length < 2) {
+    return {
+      ok: false,
+      error: "Security Answer must be at least 2 characters when setting a Security Question.",
+    };
+  }
   let securityAnswerSalt = "";
   let securityAnswerHash = "";
   if (cleanQuestion && cleanAnswer.length >= 2) {

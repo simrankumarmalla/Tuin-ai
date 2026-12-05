@@ -125,7 +125,7 @@ html[data-mood="partner"] {
 }
 
 /* =========================================================================
-   3. Security Lock Theme (Crimson Red: Main Lock, Memory Lock, OTP Recovery)
+   3. Security Lock Theme (Crimson Red: Main Lock, Memory Lock, Recovery)
    ========================================================================= */
 html[data-locked="true"] {
   --bg-base: #FFF5F5;
@@ -1088,7 +1088,7 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
 }
 
 /* =========================================================================
-   Security Lock Screen, Memory Lock Card & OTP Recovery (Crimson Red Theme)
+   Security Lock Screen, Memory Lock Card & Password Recovery (Crimson Red)
    ========================================================================= */
 .lock-overlay {
   position: fixed;
@@ -1521,15 +1521,15 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
 }
 
 /* =========================================================================
-   6-Digit OTP Forgot Password Recovery UI (Crimson Red Security Theme)
+   Two Offline Recovery Ways UI (Crimson Red Security Theme)
    ========================================================================= */
-.otp-channel-row {
+.recovery-method-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
-.otp-channel-pill {
+.recovery-method-pill {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1545,75 +1545,33 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
   transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.otp-channel-title {
+.recovery-method-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-weight: 600;
 }
 
-.otp-channel-title svg {
+.recovery-method-title svg {
   width: 15px;
   height: 15px;
 }
 
-.otp-channel-pill small {
+.recovery-method-pill small {
   font-size: 11px;
   color: #7F1D1D;
-  word-break: break-all;
+  word-break: break-word;
 }
 
-.otp-channel-pill.active {
+.recovery-method-pill.active {
   border-color: #DC2626;
   background: #FFF5F5;
   color: #B91C1C;
   box-shadow: 0 0 12px rgba(220, 38, 38, 0.18);
 }
 
-.otp-channel-pill.active small {
+.recovery-method-pill.active small {
   color: #DC2626;
-}
-
-.otp-digit-group {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 7px;
-}
-
-.otp-digit-box {
-  width: 100%;
-  height: 46px;
-  text-align: center;
-  font-size: 20px;
-  font-weight: 700;
-  color: #450A0A;
-  background: #FFFFFF;
-  border: 1.5px solid #FCA5A5;
-  border-radius: 12px;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.otp-digit-box:focus {
-  border-color: #EF4444;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.26);
-}
-
-.otp-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.otp-timer-badge {
-  background: #FFF5F5;
-  border: 1px solid #FCA5A5;
-  border-radius: 12px;
-  padding: 2px 10px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #B91C1C;
 }
 
 .lock-notice-info {

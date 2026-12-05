@@ -6,7 +6,7 @@
   <title>Tuin 💋 - AI Life Partner</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="alternate icon" href="/tuin_icon.ico" />
-  <link rel="stylesheet" href="/css/style.css?v=20261226" />
+  <link rel="stylesheet" href="/css/style.css?v=20261227" />
 </head>
 <body>
   <div class="mood-wave-curtain hidden" id="moodWaveCurtain" aria-hidden="true"></div>
@@ -534,28 +534,32 @@
         </div>
 
         <div class="memory-card">
-          <h4>Recovery Contacts (6-Digit Email / Phone OTP)</h4>
-          <p class="memory-paragraph" id="secContactFeedback">Register your Email ID and Phone Number to receive 6-digit password reset codes.</p>
+          <h4>Recovery Way 1: Security Question</h4>
+          <p class="memory-paragraph" id="secRecoveryStatus">No Security Question configured yet. Answer verification is hashed with scrypt.</p>
+          <div class="sec-feedback" id="secQAFeedback">Set a personal question and secret answer to recover your password anytime offline.</div>
           <div class="sec-form-stack">
-            <input type="email" id="secRecoveryEmailInput" class="msg-input" placeholder="Registered Recovery Email ID (e.g. name@gmail.com)" autocomplete="email" />
-            <input type="tel" id="secRecoveryPhoneInput" class="msg-input" placeholder="Registered Recovery Phone (e.g. +919876543210)" autocomplete="tel" />
-            <input type="password" id="secRecoveryContactPass" class="msg-input" placeholder="Current Password (required to update contacts)" autocomplete="current-password" />
+            <input type="text" id="secQuestionInput" class="msg-input" placeholder="Security Question (e.g. Where did we first meet?)" />
+            <div class="lock-input-wrap">
+              <input type="password" id="secAnswerInput" class="msg-input" placeholder="Security Answer (min 2 characters)" />
+              <button type="button" class="eye-toggle-btn" id="btnSecAnswerEye" aria-label="Show or hide security answer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+            <input type="password" id="secCurrentForQA" class="msg-input" placeholder="Current Password (required to save Security Question)" autocomplete="current-password" />
             <div class="sec-btn-row">
-              <button type="button" class="lock-btn-primary" id="btnSecSaveContacts">Save Recovery Contacts</button>
+              <button type="button" class="lock-btn-primary" id="btnSecSaveQA">Save Security Question</button>
             </div>
           </div>
         </div>
 
         <div class="memory-card">
-          <h4>Recovery Code &amp; Security Question</h4>
-          <p class="memory-paragraph" id="secRecoveryStatus">Recovery code is stored as a one-way scrypt hash (never plaintext).</p>
+          <h4>Recovery Way 2: 8-Character Recovery Code</h4>
+          <p class="memory-paragraph" id="secRecoveryCodeStatus">Active: stored as a one-way scrypt hash (never plaintext). Single-use per password reset.</p>
           <div class="recovery-banner hidden" id="secNewRecoveryDisplay"></div>
+          <div class="sec-feedback" id="secCodeFeedback">Generate a fresh 8-character Backup Recovery Code whenever needed.</div>
           <div class="sec-form-stack">
-            <input type="password" id="secCurrentForRecovery" class="msg-input" placeholder="Current Password (required for recovery changes)" autocomplete="current-password" />
-            <input type="text" id="secQuestionInput" class="msg-input" placeholder="Security Question (e.g. Where did we first meet?)" />
-            <input type="password" id="secAnswerInput" class="msg-input" placeholder="Security Answer" />
+            <input type="password" id="secCurrentForCode" class="msg-input" placeholder="Current Password (required to generate new code)" autocomplete="current-password" />
             <div class="sec-btn-row">
-              <button type="button" class="lock-btn-secondary" id="btnSecSaveQA">Save Security Q&amp;A</button>
               <button type="button" class="lock-btn-primary" id="btnSecRegenRecovery">Regenerate Recovery Code</button>
             </div>
           </div>
@@ -602,10 +606,8 @@
           </button>
         </div>
         <input type="password" id="setupConfirmInput" class="msg-input" placeholder="Confirm Password" autocomplete="new-password" />
-        <input type="email" id="setupEmailInput" class="msg-input" placeholder="Optional Recovery Email (for 6-digit OTP)" autocomplete="email" />
-        <input type="tel" id="setupPhoneInput" class="msg-input" placeholder="Optional Recovery Phone (e.g. +919876543210)" autocomplete="tel" />
-        <input type="text" id="setupSecQInput" class="msg-input" placeholder="Optional Security Question (for recovery)" />
-        <input type="password" id="setupSecAInput" class="msg-input" placeholder="Optional Security Answer" />
+        <input type="text" id="setupSecQInput" class="msg-input" placeholder="Optional Security Question (Recovery Way 1)" />
+        <input type="password" id="setupSecAInput" class="msg-input" placeholder="Optional Security Answer (min 2 chars)" />
         <button type="button" class="lock-btn-primary" id="btnLockSetup">Set Password &amp; Unlock</button>
       </div>
 
@@ -616,83 +618,47 @@
         <button type="button" class="lock-btn-primary" id="btnEnterAfterRecovery">Save &amp; Enter Tuin</button>
       </div>
 
-      <!-- Forgot Password Recovery View (6-Digit OTP + Offline Backup Fallback) -->
+      <!-- Forgot Password Recovery View (Two Offline Recovery Ways: Recovery Code & Security Question) -->
       <div id="lockRecoverView" class="sec-form-stack hidden">
-        <!-- 6-Digit Email / Phone OTP View -->
-        <div id="otpRecoverySubView" class="sec-form-stack">
-          <div class="otp-channel-row">
-            <button type="button" class="otp-channel-pill active" id="btnOtpChannelEmail" data-channel="email">
-              <span class="otp-channel-title">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-                <span>Email</span>
-              </span>
-              <small id="otpEmailHint">Not set</small>
-            </button>
-            <button type="button" class="otp-channel-pill" id="btnOtpChannelPhone" data-channel="phone">
-              <span class="otp-channel-title">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
-                <span>Phone</span>
-              </span>
-              <small id="otpPhoneHint">Not set</small>
-            </button>
-          </div>
-          <button type="button" class="lock-btn-primary" id="btnSendOtpCode">Send 6-Digit Code</button>
-          <div class="lock-notice-info hidden" id="otpDispatchNotice"></div>
-
-          <div id="otpStep2Group" class="sec-form-stack hidden">
-            <div class="otp-meta-row">
-              <span class="otp-timer-badge" id="otpExpiryTimer">05:00</span>
-              <button type="button" class="lock-link-btn" id="btnResendOtpCode" disabled>Resend Code (60s)</button>
-            </div>
-            <div class="otp-digit-group" id="otpDigitGroup" aria-label="6-digit verification code">
-              <input type="text" class="otp-digit-box" data-otp-idx="0" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1" />
-              <input type="text" class="otp-digit-box" data-otp-idx="1" inputmode="numeric" maxlength="1" aria-label="Digit 2" />
-              <input type="text" class="otp-digit-box" data-otp-idx="2" inputmode="numeric" maxlength="1" aria-label="Digit 3" />
-              <input type="text" class="otp-digit-box" data-otp-idx="3" inputmode="numeric" maxlength="1" aria-label="Digit 4" />
-              <input type="text" class="otp-digit-box" data-otp-idx="4" inputmode="numeric" maxlength="1" aria-label="Digit 5" />
-              <input type="text" class="otp-digit-box" data-otp-idx="5" inputmode="numeric" maxlength="1" aria-label="Digit 6" />
-            </div>
-            <div class="lock-input-wrap">
-              <input type="password" id="otpNewPassInput" class="msg-input" placeholder="New Password (min 8 chars)" autocomplete="new-password" />
-              <button type="button" class="eye-toggle-btn" id="btnOtpNewEye" aria-label="Show or hide new password">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              </button>
-            </div>
-            <input type="password" id="otpConfirmPassInput" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
-            <button type="button" class="lock-btn-primary" id="btnVerifyOtpReset">Reset Password</button>
-          </div>
-
-          <button type="button" class="lock-link-btn" id="btnSwitchToRegisterContacts">Register / Update Email &amp; Phone (with Password)</button>
-          <button type="button" class="lock-link-btn" id="btnSwitchToBackupRecover">Use Offline Backup Recovery Code</button>
+        <div class="recovery-method-row">
+          <button type="button" class="recovery-method-pill active" id="btnRecoverMethodCode" data-method="code">
+            <span class="recovery-method-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
+              <span>Recovery Code</span>
+            </span>
+            <small id="recoverCodeMethodHint">8-char backup code</small>
+          </button>
+          <button type="button" class="recovery-method-pill" id="btnRecoverMethodQuestion" data-method="question">
+            <span class="recovery-method-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+              <span>Security Question</span>
+            </span>
+            <small id="recoverQuestionMethodHint">Secret Q&amp;A</small>
+          </button>
         </div>
 
-        <!-- Register / Update Recovery Email & Phone Sub-View (Requires Current Password) -->
-        <div id="registerContactsSubView" class="sec-form-stack hidden">
-          <input type="password" id="regContactCurrentPass" class="msg-input" placeholder="Current Password (required to verify identity)" autocomplete="current-password" />
-          <input type="email" id="regContactEmail" class="msg-input" placeholder="Recovery Email ID (e.g. name@gmail.com)" autocomplete="email" />
-          <input type="tel" id="regContactPhone" class="msg-input" placeholder="Recovery Phone (e.g. +919876543210)" autocomplete="tel" />
-          <button type="button" class="lock-btn-primary" id="btnLockSaveContacts">Save Recovery Email &amp; Phone</button>
-          <button type="button" class="lock-link-btn" id="btnBackToOtpFromRegister">Back to 6-Digit Verification Code</button>
+        <div id="recoverByCodeGroup" class="sec-form-stack">
+          <input type="text" id="recoverCodeInput" class="msg-input" placeholder="Enter 8-Character Recovery Code" autocomplete="off" />
         </div>
 
-        <!-- Offline 8-Char Backup Code / Security Q&A Sub-View -->
-        <div id="backupRecoverySubView" class="sec-form-stack hidden">
-          <input type="text" id="recoverCodeInput" class="msg-input" placeholder="8-Character Recovery Code (or use Security Q below)" />
-          <div class="hidden" id="recoverSecQGroup">
-            <p class="lock-subtitle" id="recoverSecQuestionLabel"></p>
-            <input type="password" id="recoverSecAnsInput" class="msg-input" placeholder="Security Answer" />
-          </div>
+        <div id="recoverByQuestionGroup" class="sec-form-stack hidden">
+          <div class="lock-notice-info" id="recoverSecQuestionLabel">Security Question: Not configured yet.</div>
           <div class="lock-input-wrap">
-            <input type="password" id="recoverNewPassInput" class="msg-input" placeholder="New Password (min 8 chars)" autocomplete="new-password" />
-            <button type="button" class="eye-toggle-btn" id="btnRecoverEye" aria-label="Show or hide new password">
+            <input type="password" id="recoverSecAnsInput" class="msg-input" placeholder="Enter Security Answer" autocomplete="off" />
+            <button type="button" class="eye-toggle-btn" id="btnRecoverAnsEye" aria-label="Show or hide security answer">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
-          <input type="password" id="recoverConfirmPassInput" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
-          <button type="button" class="lock-btn-primary" id="btnLockRecover">Reset Password &amp; Unlock</button>
-          <button type="button" class="lock-link-btn" id="btnSwitchToOtpRecover">Use 6-Digit Email / Phone Code</button>
         </div>
 
+        <div class="lock-input-wrap">
+          <input type="password" id="recoverNewPassInput" class="msg-input" placeholder="New Password (min 8 chars)" autocomplete="new-password" />
+          <button type="button" class="eye-toggle-btn" id="btnRecoverEye" aria-label="Show or hide new password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <input type="password" id="recoverConfirmPassInput" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
+        <button type="button" class="lock-btn-primary" id="btnLockRecover">Reset Password &amp; Unlock</button>
         <button type="button" class="lock-link-btn" id="btnLockBack">Back to Password Unlock</button>
       </div>
     </div>
@@ -745,10 +711,10 @@
     <div class="info-popover-shortcut hidden" id="infoPopoverShortcut"></div>
   </div>
 
-  <script defer src="/vendor/face-api/face-api.js?v=20261226"></script>
-  <script type="module" src="/js/particles.js?v=20261226"></script>
-  <script src="/js/lipsync.js?v=20261226"></script>
-  <script src="/js/avatar.js?v=20261226"></script>
-  <script src="/js/app.js?v=20261226"></script>
+  <script defer src="/vendor/face-api/face-api.js?v=20261227"></script>
+  <script type="module" src="/js/particles.js?v=20261227"></script>
+  <script src="/js/lipsync.js?v=20261227"></script>
+  <script src="/js/avatar.js?v=20261227"></script>
+  <script src="/js/app.js?v=20261227"></script>
 </body>
 </html>
