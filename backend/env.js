@@ -31,13 +31,21 @@ function parseAndApplyEnvFile(envPath) {
       (val.startsWith('"') && val.endsWith('"')) ||
       (val.startsWith("'") && val.endsWith("'"))
     ) {
-      val = val.slice(1, -1);
+      val = val.slice(1, -1).trim();
     }
     if (!(key in process.env)) {
       process.env[key] = val;
     }
   }
   return true;
+}
+
+function normalizeSmsEnvVars() {
+  for (const k of ["TUIN_SMS_WEBHOOK_URL", "TUIN_SMS_API_KEY"]) {
+    if (typeof process.env[k] === "string") {
+      process.env[k] = process.env[k].trim();
+    }
+  }
 }
 
 let _warnedOneDriveEnv = false;
@@ -47,11 +55,13 @@ function loadEnv() {
   const loadedSecure = parseAndApplyEnvFile(secureEnvPath);
 
   if (process.env.TUIN_ENV_FILE) {
+    normalizeSmsEnvVars();
     return;
   }
 
   const workspaceEnvPath = path.join(BASE_DIR, ".env");
   const loadedWorkspace = parseAndApplyEnvFile(workspaceEnvPath);
+  normalizeSmsEnvVars();
 
   if (
     loadedWorkspace &&

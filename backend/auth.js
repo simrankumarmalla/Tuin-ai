@@ -1,3 +1,4 @@
+require("./env");
 const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");

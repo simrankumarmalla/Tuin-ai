@@ -303,12 +303,22 @@ async function sendOtpSms({ to, code, expiresMinutes = 5 }) {
     };
   }
 
-  const spaced = formatSpacedCode(code);
-  const message = `Your Tuin password reset code is: ${spaced} (expires in ${expiresMinutes} minutes).`;
+  const cleanCode = String(code || "").trim();
+  const message = `Your Tuin password reset code is: ${cleanCode} (expires in ${expiresMinutes} minutes).`;
   const headers = { "Content-Type": "application/json" };
+  let isFast2Sms = false;
+  try {
+    isFast2Sms = new URL(cfg.webhookUrl).hostname.toLowerCase().includes("fast2sms");
+  } catch {}
+
   if (cfg.apiKey) {
-    headers.Authorization = `Bearer ${cfg.apiKey}`;
-    headers["X-API-Key"] = cfg.apiKey;
+    const rawKey = cfg.apiKey.replace(/^Bearer\s+/i, "").trim();
+    if (isFast2Sms) {
+      headers.authorization = rawKey;
+    } else {
+      headers.Authorization = `Bearer ${rawKey}`;
+      headers["X-API-Key"] = rawKey;
+    }
   }
 
   try {
@@ -317,17 +327,32 @@ async function sendOtpSms({ to, code, expiresMinutes = 5 }) {
       headers,
       body: JSON.stringify({
         phone: to,
-        to,
-        code: String(code),
+        code: cleanCode,
         message,
-        expiresMinutes,
       }),
       signal: AbortSignal.timeout(10000),
     });
-    if (!res.ok) {
-      const txt = await res.text().catch(() => "");
-      throw new Error(`HTTP ${res.status}${txt ? `: ${txt.slice(0, 120)}` : ""}`);
+
+    const rawBody = await res.text().catch(() => "");
+    let parsedBody = null;
+    try {
+      parsedBody = rawBody ? JSON.parse(rawBody) : null;
+    } catch {}
+
+    if (res.status < 200 || res.status >= 300) {
+      const remoteErr =
+        (parsedBody && (parsedBody.error || parsedBody.message)) ||
+        rawBody.slice(0, 140) ||
+        res.statusText ||
+        "Remote webhook error";
+      throw new Error(`SMS webhook responded HTTP ${res.status}: ${remoteErr}`);
     }
+
+    if (parsedBody && (parsedBody.return === false || parsedBody.ok === false)) {
+      const remoteMsg = parsedBody.message || parsedBody.error || "SMS gateway rejected the request";
+      throw new Error(String(remoteMsg));
+    }
+
     return { ok: true, channel: "phone" };
   } catch (err) {
     return {
