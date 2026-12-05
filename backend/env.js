@@ -19,7 +19,24 @@ function getSecureEnvPath() {
 
 function parseAndApplyEnvFile(envPath) {
   if (!envPath || !fs.existsSync(envPath)) return false;
-  const raw = fs.readFileSync(envPath, "utf8");
+  let targetFile = envPath;
+  try {
+    const stat = fs.statSync(targetFile);
+    if (stat.isDirectory()) {
+      const nestedEnv = path.join(targetFile, ".env");
+      if (fs.existsSync(nestedEnv) && fs.statSync(nestedEnv).isFile()) {
+        targetFile = nestedEnv;
+      } else {
+        console.warn(`[ENV WARNING] Expected a .env file at '${targetFile}', but found a directory. Skipping it.`);
+        return false;
+      }
+    } else if (!stat.isFile()) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  const raw = fs.readFileSync(targetFile, "utf8");
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
