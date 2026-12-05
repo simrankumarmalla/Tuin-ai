@@ -580,7 +580,7 @@ function verifyOtpAndResetPassword({ code = "", newPassword = "" } = {}) {
         ok: false,
         invalidated: true,
         attemptsRemaining: 0,
-        error: "Too many wrong attempts (3/3). Verification code invalidated — please request a new code.",
+        error: "Too many wrong attempts (3/3). Verification code invalidated. Please request a new code.",
       };
     }
     const left = OTP_MAX_ATTEMPTS - pending.attempts;

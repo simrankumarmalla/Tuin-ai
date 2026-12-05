@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tuin 💋 - AI Life Partner</title>
-  <link rel="icon" href="/tuin_icon.ico" />
-  <link rel="stylesheet" href="/css/style.css?v=20261214" />
+  <title>Tuin - AI Life Partner</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="alternate icon" href="/tuin_icon.ico" />
+  <link rel="stylesheet" href="/css/style.css?v=20261220" />
 </head>
 <body>
   <div class="app-shell">
@@ -395,7 +396,9 @@
       <!-- Tab 1: Warm Paragraph Memories (Protected by Unified Password + Face ID Lock Card) -->
       <div class="modal-tab-body" id="tabBodyMemories">
         <div class="memory-lock-card" id="memoryLockCard">
-          <div class="lock-badge">🔒</div>
+          <div class="lock-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
           <h4 class="lock-title" style="font-size: 18px;">Memory Vault Locked</h4>
           <p class="lock-subtitle">Verify with Face ID or your Tuin Password to read, edit, or export private memories.</p>
           <div class="lock-error hidden" id="memLockError"></div>
@@ -411,17 +414,22 @@
           <div class="sec-form-stack">
             <div class="lock-input-wrap">
               <input type="password" id="memLockPassword" class="msg-input" placeholder="Enter Tuin Password to unlock memories..." autocomplete="current-password" />
-              <button type="button" class="eye-toggle-btn" id="btnMemLockEye" aria-label="Show or hide password">👁️</button>
+              <button type="button" class="eye-toggle-btn" id="btnMemLockEye" aria-label="Show or hide password">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
             </div>
-            <button type="button" class="lock-btn-primary" id="btnMemLockUnlock">Unlock Memories 💖</button>
+            <button type="button" class="lock-btn-primary" id="btnMemLockUnlock">Unlock Memories</button>
             <button type="button" class="lock-link-btn" id="btnMemLockForgot">Forgot Password?</button>
           </div>
         </div>
 
         <div id="memoryUnlockedContent" class="memory-unlocked-wrap hidden">
           <div class="sec-btn-row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
-            <span class="sec-feedback" style="margin: 0;">Private Memories Unlocked 💖</span>
-            <button type="button" class="lock-btn-secondary" id="btnLockMemory" data-tip="lockMemory">Lock Memory 🔒</button>
+            <span class="sec-feedback" style="margin: 0;">Private Memories Unlocked</span>
+            <button type="button" class="lock-btn-secondary" id="btnLockMemory" data-tip="lockMemory">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span>Lock Memory</span>
+            </button>
           </div>
 
           <div class="memory-card">
@@ -496,11 +504,15 @@
           <div class="sec-form-stack">
             <div class="lock-input-wrap">
               <input type="password" id="secOldPass" class="msg-input" placeholder="Old Password" autocomplete="current-password" />
-              <button type="button" class="eye-toggle-btn" id="btnSecOldEye" aria-label="Show or hide old password">👁️</button>
+              <button type="button" class="eye-toggle-btn" id="btnSecOldEye" aria-label="Show or hide old password">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
             </div>
             <div class="lock-input-wrap">
               <input type="password" id="secNewPass" class="msg-input" placeholder="New Password (min 8 chars, spaces/Unicode ok)" autocomplete="new-password" />
-              <button type="button" class="eye-toggle-btn" id="btnSecNewEye" aria-label="Show or hide new password">👁️</button>
+              <button type="button" class="eye-toggle-btn" id="btnSecNewEye" aria-label="Show or hide new password">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
             </div>
             <input type="password" id="secConfirmPass" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
             <div class="sec-btn-row">
@@ -512,7 +524,7 @@
 
         <div class="memory-card">
           <h4>Face ID Recognition (100% Offline)</h4>
-          <p class="memory-paragraph" id="secFaceStatus">Face ID Not Enrolled — uses local on-device biometric vectors only.</p>
+          <p class="memory-paragraph" id="secFaceStatus">Face ID Not Enrolled: uses local on-device biometric vectors only.</p>
           <div class="sec-btn-row">
             <button type="button" class="lock-btn-primary" id="btnSecEnrollFace">Enroll / Update Face ID</button>
             <button type="button" class="lock-btn-secondary hidden" id="btnSecRemoveFace">Remove Face ID</button>
@@ -550,12 +562,14 @@
     </div>
   </div>
 
-  <!-- Pink-Themed Tuin Startup Lock Screen Overlay -->
+  <!-- Blue-Themed Tuin Startup Lock Screen Overlay -->
   <div class="lock-overlay" id="tuinLockOverlay" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
     <div class="lock-card">
-      <div class="lock-badge">🔒</div>
-      <h2 class="lock-title" id="lockTitle">Tuin 💋 - Private Access</h2>
-      <p class="lock-subtitle" id="lockSubtitle">Enter your password to unlock Tuin's AI sanctuary.</p>
+      <div class="lock-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <h2 class="lock-title" id="lockTitle">Tuin - Private Access</h2>
+      <p class="lock-subtitle" id="lockSubtitle">Enter your password to unlock Tuin.</p>
       <div class="lock-error hidden" id="lockErrorMsg"></div>
 
       <!-- Unlock View -->
@@ -569,9 +583,11 @@
         </div>
         <div class="lock-input-wrap">
           <input type="password" id="lockPasswordInput" class="msg-input" placeholder="Enter Tuin Password..." autocomplete="current-password" />
-          <button type="button" class="eye-toggle-btn" id="btnLockEye" aria-label="Show or hide password">👁️</button>
+          <button type="button" class="eye-toggle-btn" id="btnLockEye" aria-label="Show or hide password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
         </div>
-        <button type="button" class="lock-btn-primary" id="btnLockUnlock">Unlock Tuin 💖</button>
+        <button type="button" class="lock-btn-primary" id="btnLockUnlock">Unlock Tuin</button>
         <button type="button" class="lock-link-btn" id="btnLockForgot">Forgot Password?</button>
       </div>
 
@@ -579,21 +595,23 @@
       <div id="lockSetupView" class="sec-form-stack hidden">
         <div class="lock-input-wrap">
           <input type="password" id="setupPassInput" class="msg-input" placeholder="Create Password (min 8 characters)" autocomplete="new-password" />
-          <button type="button" class="eye-toggle-btn" id="btnSetupEye" aria-label="Show or hide new password">👁️</button>
+          <button type="button" class="eye-toggle-btn" id="btnSetupEye" aria-label="Show or hide new password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
         </div>
         <input type="password" id="setupConfirmInput" class="msg-input" placeholder="Confirm Password" autocomplete="new-password" />
         <input type="email" id="setupEmailInput" class="msg-input" placeholder="Optional Recovery Email (for 6-digit OTP)" autocomplete="email" />
         <input type="tel" id="setupPhoneInput" class="msg-input" placeholder="Optional Recovery Phone (e.g. +919876543210)" autocomplete="tel" />
         <input type="text" id="setupSecQInput" class="msg-input" placeholder="Optional Security Question (for recovery)" />
         <input type="password" id="setupSecAInput" class="msg-input" placeholder="Optional Security Answer" />
-        <button type="button" class="lock-btn-primary" id="btnLockSetup">Set Password &amp; Unlock 💖</button>
+        <button type="button" class="lock-btn-primary" id="btnLockSetup">Set Password &amp; Unlock</button>
       </div>
 
       <!-- One-Time Recovery Code Display After Setup / Reset -->
       <div id="lockRecoveryCreatedView" class="sec-form-stack hidden">
         <div class="recovery-banner" id="lockCreatedRecoveryCode"></div>
-        <p class="lock-subtitle">Save this 8-character Recovery Code safely now. For your security, plaintext recovery codes are never saved on disk.</p>
-        <button type="button" class="lock-btn-primary" id="btnEnterAfterRecovery">I Saved My Code — Enter Tuin 💋</button>
+        <p class="lock-subtitle">Save this 8-character Recovery Code safely now. Plaintext recovery codes are never stored on disk.</p>
+        <button type="button" class="lock-btn-primary" id="btnEnterAfterRecovery">Save &amp; Enter Tuin</button>
       </div>
 
       <!-- Forgot Password Recovery View (6-Digit OTP + Offline Backup Fallback) -->
@@ -602,11 +620,17 @@
         <div id="otpRecoverySubView" class="sec-form-stack">
           <div class="otp-channel-row">
             <button type="button" class="otp-channel-pill active" id="btnOtpChannelEmail" data-channel="email">
-              <span>📧 Email</span>
+              <span class="otp-channel-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                <span>Email</span>
+              </span>
               <small id="otpEmailHint">Not set</small>
             </button>
             <button type="button" class="otp-channel-pill" id="btnOtpChannelPhone" data-channel="phone">
-              <span>📱 Phone</span>
+              <span class="otp-channel-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+                <span>Phone</span>
+              </span>
               <small id="otpPhoneHint">Not set</small>
             </button>
           </div>
@@ -628,10 +652,12 @@
             </div>
             <div class="lock-input-wrap">
               <input type="password" id="otpNewPassInput" class="msg-input" placeholder="New Password (min 8 chars)" autocomplete="new-password" />
-              <button type="button" class="eye-toggle-btn" id="btnOtpNewEye" aria-label="Show or hide new password">👁️</button>
+              <button type="button" class="eye-toggle-btn" id="btnOtpNewEye" aria-label="Show or hide new password">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
             </div>
             <input type="password" id="otpConfirmPassInput" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
-            <button type="button" class="lock-btn-primary" id="btnVerifyOtpReset">Reset Password 💖</button>
+            <button type="button" class="lock-btn-primary" id="btnVerifyOtpReset">Reset Password</button>
           </div>
 
           <button type="button" class="lock-link-btn" id="btnSwitchToBackupRecover">Use Offline Backup Recovery Code</button>
@@ -646,7 +672,9 @@
           </div>
           <div class="lock-input-wrap">
             <input type="password" id="recoverNewPassInput" class="msg-input" placeholder="New Password (min 8 chars)" autocomplete="new-password" />
-            <button type="button" class="eye-toggle-btn" id="btnRecoverEye" aria-label="Show or hide new password">👁️</button>
+            <button type="button" class="eye-toggle-btn" id="btnRecoverEye" aria-label="Show or hide new password">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
           </div>
           <input type="password" id="recoverConfirmPassInput" class="msg-input" placeholder="Confirm New Password" autocomplete="new-password" />
           <button type="button" class="lock-btn-primary" id="btnLockRecover">Reset Password &amp; Unlock</button>
@@ -662,7 +690,7 @@
   <div class="modal-backdrop hidden" id="faceEnrollModal" role="dialog" aria-modal="true" aria-labelledby="faceEnrollTitle">
     <div class="modal-card face-enroll-card">
       <div class="modal-header">
-        <span class="modal-title" id="faceEnrollTitle">Enroll / Update Face ID 💖</span>
+        <span class="modal-title" id="faceEnrollTitle">Enroll / Update Face ID</span>
         <button type="button" class="icon-btn mini-btn" id="btnCloseFaceEnrollModal" aria-label="Close Face Enrollment">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
@@ -676,37 +704,39 @@
       <div class="sec-form-stack">
         <div class="lock-input-wrap">
           <input type="password" id="enrollFacePassword" class="msg-input" placeholder="Confirm Current Password..." autocomplete="current-password" />
-          <button type="button" class="eye-toggle-btn" id="btnEnrollFaceEye" aria-label="Show or hide password">👁️</button>
+          <button type="button" class="eye-toggle-btn" id="btnEnrollFaceEye" aria-label="Show or hide password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
         </div>
         <div class="sec-btn-row">
-          <button type="button" class="lock-btn-primary" id="btnStartFaceEnroll">Capture 3 Frames &amp; Save 💖</button>
+          <button type="button" class="lock-btn-primary" id="btnStartFaceEnroll">Capture 3 Frames &amp; Save</button>
           <button type="button" class="lock-btn-secondary" id="btnCancelFaceEnroll">Cancel</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Interactive Pink Floating Hover Pill (ⓘ | Button Name) -->
+  <!-- Interactive Floating Hover Pill (i | Button Name) -->
   <div class="hover-pill hidden" id="hoverPill" role="tooltip">
     <button type="button" class="hover-pill-info-btn" id="hoverPillInfoBtn" aria-label="Show button description">i</button>
     <span class="hover-pill-sep">|</span>
     <span class="hover-pill-name" id="hoverPillName">Button</span>
   </div>
 
-  <!-- Clickable ⓘ Description Popover Card -->
+  <!-- Clickable Description Popover Card -->
   <div class="info-popover hidden" id="infoPopover" role="dialog" aria-modal="false">
     <div class="info-popover-header">
       <span class="info-popover-title" id="infoPopoverTitle">Button Info</span>
-      <button type="button" class="info-popover-close" id="infoPopoverClose" aria-label="Close">✕</button>
+      <button type="button" class="info-popover-close" id="infoPopoverClose" aria-label="Close">x</button>
     </div>
     <p class="info-popover-desc" id="infoPopoverDesc"></p>
     <div class="info-popover-shortcut hidden" id="infoPopoverShortcut"></div>
   </div>
 
-  <script defer src="/vendor/face-api/face-api.js?v=20261215"></script>
-  <script type="module" src="/js/particles.js?v=20261215"></script>
-  <script src="/js/lipsync.js?v=20261215"></script>
-  <script src="/js/avatar.js?v=20261215"></script>
-  <script src="/js/app.js?v=20261215"></script>
+  <script defer src="/vendor/face-api/face-api.js?v=20261220"></script>
+  <script type="module" src="/js/particles.js?v=20261220"></script>
+  <script src="/js/lipsync.js?v=20261220"></script>
+  <script src="/js/avatar.js?v=20261220"></script>
+  <script src="/js/app.js?v=20261220"></script>
 </body>
 </html>

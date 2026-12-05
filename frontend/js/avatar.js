@@ -265,8 +265,8 @@
         return;
       }
       if (dist > 0.0) {
-        float haloA = smoothstep(4.5, 0.0, dist) * mix(0.40, 0.88, uActiveGlow);
-        vec3 haloCol = mix(vec3(0.84, 0.48, 0.65), vec3(0.98, 0.52, 0.75), uActiveGlow);
+        float haloA = smoothstep(4.5, 0.0, dist) * mix(0.42, 0.90, uActiveGlow);
+        vec3 haloCol = mix(vec3(0.231, 0.510, 0.965), vec3(0.145, 0.388, 0.922), uActiveGlow);
         gl_FragColor = vec4(haloCol, haloA);
         return;
       }
@@ -303,7 +303,7 @@
       }
 
       float edgeAA = smoothstep(0.0, -2.5, dist);
-      vec3 finalCol = mix(vec3(0.84, 0.48, 0.65), col, edgeAA);
+      vec3 finalCol = mix(vec3(0.231, 0.510, 0.965), col, edgeAA);
       gl_FragColor = vec4(finalCol, 1.0);
     }
   `;

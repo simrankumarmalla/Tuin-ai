@@ -9,7 +9,7 @@ const container = document.getElementById("threeHeartBg");
 if (container) {
   const COUNT = 18000;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x140912);
+  scene.background = new THREE.Color(0x0f172a);
 
   const initW = Math.max(260, container.clientWidth || 560);
   const initH = Math.max(240, container.clientHeight || 480);
@@ -115,9 +115,9 @@ if (container) {
       posArr[i3 + 1] += (ty - posArr[i3 + 1]) * 0.12;
       posArr[i3 + 2] += (tz - posArr[i3 + 2]) * 0.12;
 
-      colArr[i3] = 1.0;
-      colArr[i3 + 1] = 0.16 + crackFire * 0.62 + voiceAmp * 0.14;
-      colArr[i3 + 2] = 0.48 + crackFire * 0.42;
+      colArr[i3] = 0.16 + crackFire * 0.56 + voiceAmp * 0.14;
+      colArr[i3 + 1] = 0.42 + crackFire * 0.48 + voiceAmp * 0.12;
+      colArr[i3 + 2] = 1.0;
     }
 
     geometry.attributes.position.needsUpdate = true;

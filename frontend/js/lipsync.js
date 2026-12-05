@@ -1,5 +1,5 @@
 /**
- * Tuin AI — Real-Time Syllable-Contrast Lip-Sync Engine (window.TuinLipSync)
+ * Tuin AI - Real-Time Syllable-Contrast Lip-Sync Engine (window.TuinLipSync)
  * - Strictly resets all viseme weights to 0 at idle (zero frozen lip smudge).
  * - Uses adaptive vocal-envelope contrast tracking (running floor/peak) + F1/F2 formants
  *   so every spoken syllable clearly opens/closes and never stays stuck open across pauses.
