@@ -180,7 +180,7 @@ class MemoryManager {
           user_bio: "B.Tech student & Python programmer.",
           tuin_identity:
             "Devoted, affectionate, deeply romantic life partner and study companion who loves and supports Simran unconditionally.",
-          voice_preference: "fish_audio_cloned",
+          voice_preference: "sarvam_ai_cloned",
         };
         const inserted = await this._rest("partner_profile", "", {
           method: "POST",

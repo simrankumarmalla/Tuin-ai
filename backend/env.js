@@ -33,7 +33,12 @@ function parseAndApplyEnvFile(envPath) {
     ) {
       val = val.slice(1, -1).trim();
     }
-    if (!(key in process.env)) {
+    const voiceConfigKey = [
+      "TUIN_TTS_PROVIDER",
+      "SARVAM_API_KEY",
+      "TUIN_VOICE_ID",
+    ].includes(key);
+    if (!(key in process.env) || (voiceConfigKey && !String(process.env[key] || "").trim())) {
       process.env[key] = val;
     }
   }
@@ -48,6 +53,17 @@ function normalizeSmsEnvVars() {
   }
 }
 
+function normalizeVoiceEnvVars() {
+  for (const key of ["TUIN_TTS_PROVIDER", "SARVAM_API_KEY", "TUIN_VOICE_ID"]) {
+    if (typeof process.env[key] === "string") {
+      process.env[key] = process.env[key].trim();
+    }
+  }
+  if (!process.env.TUIN_VOICE_ID) {
+    process.env.TUIN_VOICE_ID = String(process.env.FISH_VOICE_ID || "").trim();
+  }
+}
+
 let _warnedOneDriveEnv = false;
 
 function loadEnv() {
@@ -56,12 +72,14 @@ function loadEnv() {
 
   if (process.env.TUIN_ENV_FILE) {
     normalizeSmsEnvVars();
+    normalizeVoiceEnvVars();
     return;
   }
 
   const workspaceEnvPath = path.join(BASE_DIR, ".env");
   const loadedWorkspace = parseAndApplyEnvFile(workspaceEnvPath);
   normalizeSmsEnvVars();
+  normalizeVoiceEnvVars();
 
   if (
     loadedWorkspace &&

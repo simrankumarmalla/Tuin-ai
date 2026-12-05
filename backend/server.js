@@ -701,17 +701,23 @@ async function handleRequest(req, res) {
       const prompt = userText || `Please review this attached file: ${attachment?.name || "file"}`;
       const reply = await brain.ask(prompt, attachment);
       let audioBase64 = null;
+      let audioMime = null;
+      let audioFallback = false;
       let engine = voice.getActiveVoiceEngine();
       if (shouldSpeak) {
-        const tts = await voice.synthesizeFishAudio(reply);
+        const tts = await voice.synthesizeSpeech(reply);
         engine = tts.engine;
+        audioFallback = !tts.buffer;
         if (tts.buffer) {
           audioBase64 = tts.buffer.toString("base64");
+          audioMime = tts.mime;
         }
       }
       return sendJson(res, 200, {
         reply,
         audioBase64,
+        audioMime,
+        audioFallback,
         voiceEngine: engine,
         model: brain.currentModel,
         mood: brain.mood,
@@ -744,17 +750,25 @@ async function handleRequest(req, res) {
         return sendJson(res, 200, { silence: true });
       }
       let ttsAudio = null;
+      let audioMime = null;
+      let audioFallback = false;
       let engine = voice.getActiveVoiceEngine();
       if (shouldSpeak && resData.reply) {
-        const tts = await voice.synthesizeFishAudio(resData.reply);
+        const tts = await voice.synthesizeSpeech(resData.reply);
         engine = tts.engine;
-        if (tts.buffer) ttsAudio = tts.buffer.toString("base64");
+        audioFallback = !tts.buffer;
+        if (tts.buffer) {
+          ttsAudio = tts.buffer.toString("base64");
+          audioMime = tts.mime;
+        }
       }
       return sendJson(res, 200, {
         silence: false,
         heard: resData.heard,
         reply: resData.reply,
         audioBase64: ttsAudio,
+        audioMime,
+        audioFallback,
         voiceEngine: engine,
         model: brain.currentModel,
       });
@@ -771,7 +785,7 @@ async function handleRequest(req, res) {
         res.writeHead(204, SECURITY_HEADERS);
         return res.end();
       }
-      const tts = await voice.synthesizeFishAudio(text);
+      const tts = await voice.synthesizeSpeech(text);
       if (!tts.buffer) {
         return sendJson(res, 200, { fallback: true, text, engine: tts.engine });
       }
@@ -824,10 +838,12 @@ async function handleRequest(req, res) {
     }
     if (appKey === "test_voice") {
       const msg = "Sunona meri jaan, meri awaaz bilkul sahi chal rahi hai!";
-      const tts = await voice.synthesizeFishAudio(msg);
+      const tts = await voice.synthesizeSpeech(msg);
       return sendJson(res, 200, {
         message: `Voice check complete (${tts.engine}).`,
         audioBase64: tts.buffer ? tts.buffer.toString("base64") : null,
+        audioMime: tts.buffer ? tts.mime : null,
+        audioFallback: !tts.buffer,
         text: msg,
         voiceEngine: tts.engine,
       });

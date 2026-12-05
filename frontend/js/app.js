@@ -786,7 +786,12 @@
     holdEndRaf = requestAnimationFrame(pumpHoldTail);
   }
 
-  async function playVoiceReply(text, audioBase64 = null) {
+  async function playVoiceReply(
+    text,
+    audioBase64 = null,
+    audioMime = "audio/mpeg",
+    serverTtsFallback = false
+  ) {
     if (isMuted || !text) return;
     stopSpeaking();
 
@@ -794,7 +799,7 @@
     renderCaptions(activeCaptionWords, 0);
 
     let b64 = audioBase64;
-    if (!b64) {
+    if (!b64 && !serverTtsFallback) {
       try {
         const res = await authFetch("/api/speak", {
           method: "POST",
@@ -811,7 +816,10 @@
     }
 
     if (b64) {
-      await playAudioUrl(`data:audio/mpeg;base64,${b64}`, null, text);
+      const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(audioMime))
+        ? audioMime
+        : "audio/mpeg";
+      await playAudioUrl(`data:${mime};base64,${b64}`, null, text);
       return;
     }
 
@@ -978,7 +986,12 @@
         const reply = data.reply || "I am right here with you, jaan.";
         addChatBubble("Tuin", reply, true);
         if (!isMuted) {
-          await playVoiceReply(reply, data.audioBase64 || null);
+          await playVoiceReply(
+            reply,
+            data.audioBase64 || null,
+            data.audioMime || "audio/mpeg",
+            data.audioFallback === true
+          );
         } else {
           setTuinStatus(handsFreeActive ? "Listening" : "Online");
         }
@@ -1230,7 +1243,12 @@
 
         if (!isMuted) {
           setDockState("speaking", "Tuin is speaking", "Speak clearly anytime to interrupt, or just listen");
-          await playVoiceReply(reply, data.audioBase64 || null);
+          await playVoiceReply(
+            reply,
+            data.audioBase64 || null,
+            data.audioMime || "audio/mpeg",
+            data.audioFallback === true
+          );
         }
       } catch (err) {
         pushThinking(-1);
@@ -2078,7 +2096,14 @@
     });
     const data = await res.json();
     sysFeedback.textContent = data.message;
-    if (data.text) await playVoiceReply(data.text, data.audioBase64 || null);
+    if (data.text) {
+      await playVoiceReply(
+        data.text,
+        data.audioBase64 || null,
+        data.audioMime || "audio/mpeg",
+        data.audioFallback === true
+      );
+    }
   });
 
   $("btnSysFixSpotify").addEventListener("click", async () => {

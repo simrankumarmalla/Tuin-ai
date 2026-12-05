@@ -7,7 +7,13 @@ const { promisify } = require("util");
 
 const execFileAsync = promisify(execFile);
 
-let _activeVoiceEngine = "Fish Audio Cloned (s2.1-pro-free)";
+const FALLBACK_VOICE_ENGINE = "Windows SAPI / Browser Speech Fallback";
+let _activeVoiceEngine =
+  String(process.env.TUIN_TTS_PROVIDER || "sarvam").trim().toLowerCase() === "sarvam" &&
+  String(process.env.SARVAM_API_KEY || "").trim() &&
+  String(process.env.TUIN_VOICE_ID || "").trim()
+    ? "Sarvam AI Cloned Voice"
+    : FALLBACK_VOICE_ENGINE;
 let _isMuted = false;
 
 function getActiveVoiceEngine() {
@@ -35,60 +41,100 @@ function cleanTextForSpeech(text) {
     .trim();
 }
 
-async function synthesizeFishAudio(text) {
-  const apiKey = (process.env.FISH_API_KEY || process.env.FISH_AUDIO_API_KEY || "").trim();
-  const voiceId = (process.env.FISH_VOICE_ID || process.env.FISH_AUDIO_VOICE_ID || "").trim();
+function fallbackToLocalSpeech(reason) {
+  console.warn(`[Voice] Sarvam AI TTS ${reason}; falling back to free local Windows TTS/browser speechSynthesis.`);
+  _activeVoiceEngine = FALLBACK_VOICE_ENGINE;
+  return { buffer: null, mime: null, engine: _activeVoiceEngine };
+}
+
+function decodeSarvamAudio(payload) {
+  const rawAudio = Array.isArray(payload?.audios) ? payload.audios[0] : payload?.audio;
+  if (typeof rawAudio !== "string" || !rawAudio.trim()) {
+    throw new Error("Sarvam AI response did not contain base64 audio.");
+  }
+
+  let encodedAudio = rawAudio.trim();
+  let mime = String(payload?.mime_type || payload?.mimeType || "").trim();
+  const dataUrlMatch = encodedAudio.match(/^data:([^;,]+);base64,([\s\S]*)$/i);
+  if (dataUrlMatch) {
+    mime = dataUrlMatch[1];
+    encodedAudio = dataUrlMatch[2];
+  }
+  encodedAudio = encodedAudio.replace(/\s+/g, "");
+  if (
+    !encodedAudio ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(encodedAudio) ||
+    encodedAudio.length % 4 === 1
+  ) {
+    throw new Error("Sarvam AI returned invalid base64 audio.");
+  }
+
+  const buffer = Buffer.from(encodedAudio, "base64");
+  if (!buffer.length) {
+    throw new Error("Sarvam AI returned empty audio.");
+  }
+  if (!/^audio\/[a-z0-9.+-]+$/i.test(mime)) {
+    const isWave = buffer.length >= 12 &&
+      buffer.toString("ascii", 0, 4) === "RIFF" &&
+      buffer.toString("ascii", 8, 12) === "WAVE";
+    mime = isWave ? "audio/wav" : "audio/mpeg";
+  }
+  return { buffer, mime };
+}
+
+async function synthesizeSpeech(text) {
   const clean = cleanTextForSpeech(text);
   if (!clean) return { buffer: null, mime: null, engine: _activeVoiceEngine };
+
+  const provider = String(process.env.TUIN_TTS_PROVIDER || "sarvam").trim().toLowerCase();
+  if (provider !== "sarvam") {
+    return fallbackToLocalSpeech(`provider '${provider}' is not supported`);
+  }
+
+  const apiKey = String(process.env.SARVAM_API_KEY || "").trim();
+  const voiceId = String(process.env.TUIN_VOICE_ID || "").trim();
   if (!apiKey || !voiceId) {
-    return { buffer: null, mime: null, engine: "Browser Speech Fallback" };
+    const missing = [
+      !apiKey && "SARVAM_API_KEY",
+      !voiceId && "TUIN_VOICE_ID",
+    ].filter(Boolean).join(" and ");
+    return fallbackToLocalSpeech(`${missing} is not configured`);
   }
 
-  for (const modelName of ["s2.1-pro-free", "s2.1-pro"]) {
-    try {
-      const res = await fetch("https://api.fish.audio/v1/tts", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          model: modelName,
-        },
-        body: JSON.stringify({
-          text: clean,
-          reference_id: voiceId,
-          format: "mp3",
-          mp3_bitrate: 128,
-        }),
-        signal: AbortSignal.timeout(16000),
-      });
+  try {
+    const res = await fetch("https://api.sarvam.ai/voices/clone", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": apiKey,
+      },
+      body: JSON.stringify({ text: clean, voice_id: voiceId }),
+      signal: AbortSignal.timeout(15000),
+    });
 
-      if (res.ok) {
-        const arrBuf = await res.arrayBuffer();
-        const buf = Buffer.from(arrBuf);
-        if (buf.length > 500) {
-          _activeVoiceEngine = `Fish Audio Cloned (${modelName})`;
-          return { buffer: buf, mime: "audio/mpeg", engine: _activeVoiceEngine };
-        }
-      } else {
-        const errBody = await res.text().catch(() => "");
-        console.warn(`[Voice] Fish Audio ${modelName} HTTP ${res.status}: ${errBody.slice(0, 120)}`);
-      }
-    } catch (err) {
-      console.warn(`[Voice] Fish Audio ${modelName} error: ${err.message}`);
+    if (!res.ok) {
+      return fallbackToLocalSpeech(`request failed with HTTP ${res.status}`);
     }
+    const payload = await res.json();
+    const audio = decodeSarvamAudio(payload);
+    _activeVoiceEngine = "Sarvam AI Cloned Voice";
+    return { ...audio, engine: _activeVoiceEngine };
+  } catch (err) {
+    const reason = err.name === "TimeoutError" || err.name === "AbortError"
+      ? "request timed out"
+      : `request failed (${err.message})`;
+    return fallbackToLocalSpeech(reason);
   }
-
-  _activeVoiceEngine = "Browser Speech Fallback";
-  return { buffer: null, mime: null, engine: _activeVoiceEngine };
 }
 
 async function speakToSpeakers(text) {
   const clean = cleanTextForSpeech(text);
   if (!clean || _isMuted) return;
 
-  const tts = await synthesizeFishAudio(clean);
+  const tts = await synthesizeSpeech(clean);
   if (tts.buffer) {
-    const tmpFile = path.join(os.tmpdir(), `tuin_term_${Date.now()}.mp3`);
+    const extension = tts.mime === "audio/wav" ? "wav" : "mp3";
+    const tmpFile = path.join(os.tmpdir(), `tuin_term_${Date.now()}.${extension}`);
     fs.writeFileSync(tmpFile, tts.buffer);
     const escaped = tmpFile.replace(/'/g, "''");
     const psScript = [
@@ -141,7 +187,7 @@ module.exports = {
   setMuted,
   isMuted,
   cleanTextForSpeech,
-  synthesizeFishAudio,
+  synthesizeSpeech,
   speakToSpeakers,
   listenTerminalMic,
 };
