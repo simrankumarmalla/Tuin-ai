@@ -2629,6 +2629,9 @@
     rootEl.dataset.locked = anyLocked ? "true" : "false";
     rootEl.dataset.lockState = mainLocked ? "locked" : memLocked ? "memory-locked" : "unlocked";
     rootEl.dataset.theme = anyLocked ? "crimson" : mood;
+    if (thinkingBar) {
+      thinkingBar.dataset.indicator = mood === "partner" ? "heart" : "book";
+    }
   }
   syncThemeAttributes();
 

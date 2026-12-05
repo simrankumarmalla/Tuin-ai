@@ -656,7 +656,7 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
 }
 .bubble-ticks { color: var(--accent); font-size: 11px; }
 
-/* Thinking Loader Bar (Animated Turning-Pages Book) */
+/* Thinking Loader Bar (Mode-Aware: Turning-Pages Book in Study Mode, Beating Heart in Partner Mode) */
 .thinking-bar { display: flex; align-items: center; gap: 10px; padding: 2px 8px; flex-shrink: 0; }
 .thinking-text { font-size: 13px; font-style: italic; font-weight: 500; color: var(--text-accent); }
 
@@ -694,6 +694,39 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
   80% { transform: rotateY(-172deg); opacity: 0.35; }
   100% { transform: rotateY(-172deg); opacity: 0; }
 }
+
+.tuin-heart-loader {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.tuin-heart-svg {
+  width: 24px;
+  height: 24px;
+  fill: #EC4899;
+  stroke: #E5A99C;
+  stroke-width: 1.25;
+  transform-origin: center;
+  will-change: transform, filter;
+  animation: heartbeat 1.25s ease-in-out infinite;
+  filter: drop-shadow(0 0 6px rgba(229, 169, 156, 0.72));
+}
+@keyframes heartbeat {
+  0%   { transform: scale(1); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.55)); }
+  14%  { transform: scale(1.22); filter: drop-shadow(0 0 11px rgba(236, 72, 153, 0.88)) drop-shadow(0 0 6px rgba(229, 169, 156, 0.92)); }
+  28%  { transform: scale(1.06); filter: drop-shadow(0 0 7px rgba(229, 169, 156, 0.72)); }
+  42%  { transform: scale(1.18); filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.82)) drop-shadow(0 0 6px rgba(229, 169, 156, 0.86)); }
+  70%  { transform: scale(1); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.55)); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.55)); }
+}
+
+html[data-mood="study"] .tuin-book-loader { display: block; }
+html[data-mood="study"] .tuin-heart-loader { display: none; }
+html[data-mood="partner"] .tuin-book-loader { display: none; }
+html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
 
 /* Attachment Chip */
 .attach-chip {
