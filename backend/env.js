@@ -76,9 +76,6 @@ function normalizeVoiceEnvVars() {
       process.env[key] = process.env[key].trim();
     }
   }
-  if (!process.env.TUIN_VOICE_ID) {
-    process.env.TUIN_VOICE_ID = String(process.env.FISH_VOICE_ID || "").trim();
-  }
 }
 
 let _warnedOneDriveEnv = false;

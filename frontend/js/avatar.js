@@ -212,9 +212,9 @@
       float curvePow = mix(1.05, 0.62, nOO);
       float archX = pow(max(0.0, 1.0 - min(1.0, absMx * absMx)), curvePow);
 
-      // Coordinated dual-lip articulation: primary lower-lip/jaw drop + proportional subtle upper-lip elevation (~18%–28%)
+      // Coordinated dual-lip articulation: primary lower-lip/jaw drop + proportional subtle upper-lip elevation (22%–28%)
       float lowDrop = lowerAmt * (0.0108 + nAA * 0.0145 + nMid * 0.0032 + nEE * 0.0052 + nOO * 0.0085) * (1.0 - nFF * 0.38) * archX;
-      float upScale = max(upperAmt, lowerAmt * (0.21 + nAA * 0.04 + nOO * 0.03));
+      float upScale = clamp(upperAmt, lowerAmt * 0.22, lowerAmt * 0.28);
       float upLift = upScale * (0.0110 + nAA * 0.0085 + nEE * 0.0045 + nOO * 0.0105 + nFF * 0.0050) * archX;
 
       float upperEdge = baseSeamY - upLift;
@@ -533,7 +533,7 @@
       const t = (now - blinkStart) / BLINK_DURATION_MS;
       if (t >= 1.0) {
         blinkStart = 0;
-        nextBlinkAt = now + 3400 + Math.random() * 2600;
+        nextBlinkAt = now + 3500 + Math.random() * 1500;
       } else {
         const shaped = t < 0.38 ? (t / 0.38) : (1.0 - (t - 0.38) / 0.62);
         blinkAmount = Math.pow(Math.sin(shaped * Math.PI * 0.5), 1.25);

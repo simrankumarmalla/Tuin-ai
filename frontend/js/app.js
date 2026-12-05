@@ -416,13 +416,11 @@
   // Audio + Web Audio Analyser State
   let audioCtx = null;
   let currentAudio = null;
-  let holdEndTimer = null;
-  let holdEndRaf = null;
   let analyser = null;
   let dataArray = null;
   let freqArray = null;
   let activeCaptionWords = [];
-  let speechSimInterval = null;
+  let speechSimRaf = null;
   let simSpeakLevel = 0;
 
   // Calibrated Live Voice VAD State
@@ -459,9 +457,10 @@
         if (AC) audioCtx = new AC();
       }
       if (audioCtx && audioCtx.state === "suspended") {
-        audioCtx.resume().catch(() => {});
+        return audioCtx.resume().catch(() => {});
       }
     } catch {}
+    return Promise.resolve();
   }
   document.addEventListener("pointerdown", ensureAudioUnlocked, { passive: true });
 
@@ -715,14 +714,6 @@
   }
 
   function stopSpeaking() {
-    if (holdEndTimer) {
-      clearTimeout(holdEndTimer);
-      holdEndTimer = null;
-    }
-    if (holdEndRaf) {
-      cancelAnimationFrame(holdEndRaf);
-      holdEndRaf = null;
-    }
     if (currentAudio) {
       try {
         currentAudio.pause();
@@ -730,9 +721,9 @@
       } catch {}
       currentAudio = null;
     }
-    if (speechSimInterval) {
-      clearInterval(speechSimInterval);
-      speechSimInterval = null;
+    if (speechSimRaf) {
+      cancelAnimationFrame(speechSimRaf);
+      speechSimRaf = null;
     }
     simSpeakLevel = 0;
     try {
@@ -749,6 +740,9 @@
 
   function pumpAnalyser() {
     if (!currentAudio || currentAudio.paused || currentAudio.ended) {
+      window.TuinLipSync?.stop();
+      window.tuinAudioLevel = 0;
+      window.tuinAvatar?.setSpeaking(false);
       return;
     }
     if (window.TuinLipSync) {
@@ -775,15 +769,6 @@
       renderCaptions(activeCaptionWords, idx);
     }
     requestAnimationFrame(pumpAnalyser);
-  }
-
-  function pumpHoldTail() {
-    if (!holdEndTimer) return;
-    if (window.TuinLipSync) {
-      const lip = window.TuinLipSync.tick({ audio: currentAudio });
-      window.tuinAudioLevel = lip.audioLevel;
-    }
-    holdEndRaf = requestAnimationFrame(pumpHoldTail);
   }
 
   async function playVoiceReply(
@@ -834,16 +819,22 @@
           setTuinStatus("Speaking");
           window.TuinLipSync?.startUtterance(text);
           window.tuinAvatar?.setSpeaking(true);
-          speechSimInterval = setInterval(() => {
-            simSpeakLevel = 0.28 + Math.random() * 0.45;
-            const lip = window.TuinLipSync?.tick({ simSpeechLevel: simSpeakLevel });
+          const startedAt = performance.now();
+          const pumpSim = (now) => {
+            if (!window.speechSynthesis?.speaking) return;
+            const t = (now - startedAt) / 1000;
+            simSpeakLevel = Math.max(0.18, Math.min(0.68, 0.36 + 0.24 * Math.sin(t * 14.5) + 0.10 * Math.cos(t * 23.0)));
+            const lip = window.TuinLipSync?.tick({ simSpeechLevel });
             window.tuinAudioLevel = lip ? lip.audioLevel : simSpeakLevel;
-          }, 50);
+            speechSimRaf = requestAnimationFrame(pumpSim);
+          };
+          speechSimRaf = requestAnimationFrame(pumpSim);
         };
         utter.onboundary = () => {
           wordPtr = Math.min(activeCaptionWords.length - 1, wordPtr + 1);
           renderCaptions(activeCaptionWords, wordPtr);
         };
+        utter.onpause = () => { stopSpeaking(); };
         utter.onend = () => { stopSpeaking(); resolve(); };
         utter.onerror = () => { stopSpeaking(); resolve(); };
         window.speechSynthesis.speak(utter);
@@ -853,16 +844,9 @@
     }
   }
 
-  function playAudioUrl(url, onCleanup = null, spokenText = "") {
+  async function playAudioUrl(url, onCleanup = null, spokenText = "") {
+    await ensureAudioUnlocked();
     return new Promise((resolve) => {
-      if (holdEndTimer) {
-        clearTimeout(holdEndTimer);
-        holdEndTimer = null;
-      }
-      if (holdEndRaf) {
-        cancelAnimationFrame(holdEndRaf);
-        holdEndRaf = null;
-      }
       // Pause & discard any active mic capture while Tuin speaks (echo isolation)
       if (mediaRecorder && mediaRecorder.state === "recording") {
         try {
@@ -875,12 +859,11 @@
       audio.preload = "auto";
       currentAudio = audio;
       try {
-        ensureAudioUnlocked();
         if (audioCtx) {
           const src = audioCtx.createMediaElementSource(audio);
           analyser = audioCtx.createAnalyser();
-          analyser.fftSize = 256;
-          analyser.smoothingTimeConstant = 0.45;
+          analyser.fftSize = 512;
+          analyser.smoothingTimeConstant = 0.35;
           dataArray = new Uint8Array(analyser.fftSize);
           freqArray = new Uint8Array(analyser.frequencyBinCount);
           src.connect(analyser);
@@ -894,16 +877,17 @@
         window.tuinAvatar?.setSpeaking(true);
         requestAnimationFrame(pumpAnalyser);
       };
+      audio.onpause = () => {
+        if (!audio.ended) {
+          window.TuinLipSync?.stop();
+          window.tuinAudioLevel = 0;
+          window.tuinAvatar?.setSpeaking(false);
+        }
+      };
       audio.onended = () => {
-        // Bind speaking state strictly to Audio.ended + 220ms hold buffer so final syllable never cuts off early
-        window.TuinLipSync?.beginHoldTail();
-        holdEndTimer = setTimeout(() => {
-          holdEndTimer = null;
-          stopSpeaking();
-          if (onCleanup) onCleanup();
-          resolve();
-        }, 220);
-        pumpHoldTail();
+        stopSpeaking();
+        if (onCleanup) onCleanup();
+        resolve();
       };
       audio.onerror = () => {
         stopSpeaking();

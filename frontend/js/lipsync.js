@@ -109,7 +109,6 @@
       this.timeline = [];
       this.startedAt = 0;
       this.estimatedDurationSec = 2.0;
-      this.inHoldTail = false;
       this.lastTick = performance.now();
       this.envFloor = 0.02;
       this.envPeak = 0.12;
@@ -127,28 +126,15 @@
         pp: 0,
         rest: 1,
       };
-      this.vel = {
-        audioLevel: 0,
-        openness: 0,
-        upperLip: 0,
-        lowerLip: 0,
-        mid: 0,
-        aa: 0,
-        ee: 0,
-        oo: 0,
-        ff: 0,
-        pp: 0,
-      };
     }
 
-    _springChannel(key, target, omega, dt) {
-      const x = this.state[key] || 0;
-      const v = this.vel[key] || 0;
-      const acc = (target - x) * (omega * omega) - 2 * omega * v;
-      const nextV = v + acc * dt;
-      const nextX = Math.max(0, Math.min(1, x + nextV * dt));
-      this.vel[key] = nextV;
-      this.state[key] = nextX;
+    _lerpChannel(key, target, dt) {
+      const current = this.state[key] || 0;
+      const baseRate = target > current ? 0.38 : 0.24;
+      const alpha = 1 - Math.pow(1 - baseRate, Math.max(0.2, Math.min(3.0, dt * 60)));
+      let next = current + (target - current) * alpha;
+      if (target <= 0 && next < 0.004) next = 0;
+      this.state[key] = Math.max(0, Math.min(1, next));
     }
 
     startUtterance(text) {
@@ -157,23 +143,16 @@
       this.timeline = buildTimeline(clean);
       this.estimatedDurationSec = Math.max(1.2, words * 0.34);
       this.startedAt = performance.now();
-      this.inHoldTail = false;
       this.active = true;
       this.envFloor = 0.018;
       this.envPeak = 0.10;
       this.lastTick = performance.now();
     }
 
-    beginHoldTail() {
-      this.inHoldTail = true;
-    }
-
     stop() {
       this.active = false;
-      this.inHoldTail = false;
       this.timeline = [];
       this.state.audioLevel = 0;
-      // Decay cleanly to rest on next animation frame AND immediately zero openness
       this.state.openness = 0;
       this.state.upperLip = 0;
       this.state.lowerLip = 0;
@@ -184,9 +163,6 @@
       this.state.ff = 0;
       this.state.pp = 0;
       this.state.rest = 1;
-      for (const k of Object.keys(this.vel)) {
-        this.vel[k] = 0;
-      }
     }
 
     sampleTimeline(progress) {
@@ -203,7 +179,7 @@
 
     analyzeAudio(analyser, timeData, freqData) {
       if (!analyser || !timeData) {
-        return { rawRms: 0, rms: 0, f1: 0, f2: 0 };
+        return { rawRms: 0, rms: 0, bandEnergy: 0, f1: 0, f2: 0 };
       }
       analyser.getByteTimeDomainData(timeData);
       let sum = 0;
@@ -212,35 +188,62 @@
         sum += v * v;
       }
       const rawRms = Math.sqrt(sum / timeData.length);
-      const rms = rawRms < 0.015 ? 0 : Math.min(1, Math.pow((rawRms - 0.015) * 4.2, 0.80));
 
+      let bandEnergy = 0;
       let f1 = 0;
       let f2 = 0;
       if (freqData) {
         analyser.getByteFrequencyData(freqData);
-        let s1 = 0;
-        const b1End = Math.min(6, freqData.length - 1);
-        for (let b = 2; b <= b1End; b++) s1 += freqData[b];
-        f1 = s1 / (Math.max(1, b1End - 1) * 255);
+        const sampleRate = analyser.context?.sampleRate || 48000;
+        const fftSize = analyser.fftSize || freqData.length * 2 || 512;
+        const binHz = sampleRate / fftSize;
 
-        let s2 = 0;
-        const b2End = Math.min(20, freqData.length - 1);
-        for (let b = 7; b <= b2End; b++) s2 += freqData[b];
-        f2 = s2 / (Math.max(1, b2End - 6) * 255);
+        // 250Hz - 3500Hz vocal formant band
+        const lowBin = Math.max(1, Math.floor(250 / binHz));
+        const midBin = Math.max(lowBin + 1, Math.min(freqData.length - 1, Math.floor(950 / binHz)));
+        const highBin = Math.max(midBin, Math.min(freqData.length - 1, Math.ceil(3500 / binHz)));
+
+        let bandSum = 0;
+        let bandCount = 0;
+        let f1Sum = 0;
+        let f1Count = 0;
+        let f2Sum = 0;
+        let f2Count = 0;
+
+        for (let b = lowBin; b <= highBin; b++) {
+          const val = freqData[b] / 255;
+          bandSum += val;
+          bandCount += 1;
+          if (b <= midBin) {
+            f1Sum += val;
+            f1Count += 1;
+          } else {
+            f2Sum += val;
+            f2Count += 1;
+          }
+        }
+        bandEnergy = bandCount > 0 ? bandSum / bandCount : 0;
+        f1 = f1Count > 0 ? f1Sum / f1Count : 0;
+        f2 = f2Count > 0 ? f2Sum / f2Count : 0;
       }
-      return { rawRms, rms, f1, f2 };
+
+      const combinedRaw = bandEnergy > 0 ? Math.max(rawRms * 0.72, bandEnergy * 0.92) : rawRms;
+      const rms = combinedRaw < 0.015 ? 0 : Math.min(1, Math.pow((combinedRaw - 0.015) * 4.0, 0.80));
+      return { rawRms: combinedRaw, rms, bandEnergy, f1, f2 };
     }
 
     // Called every frame (60fps) by avatar.js when idle so residual openness always returns to 0.000
-    tickIdle() {
+    tickIdle(forcedDt = null) {
       if (this.active) return this.state;
       const now = performance.now();
-      const dt = Math.min(0.05, Math.max(0.004, (now - this.lastTick) / 1000));
+      const dt = forcedDt !== null
+        ? Math.min(0.05, Math.max(0.004, Number(forcedDt) || 0.016))
+        : Math.min(0.05, Math.max(0.004, (now - this.lastTick) / 1000));
       this.lastTick = now;
       for (const ch of ["audioLevel", "openness", "upperLip", "lowerLip", "mid", "aa", "ee", "oo", "ff", "pp"]) {
-        this._springChannel(ch, 0, 22, dt);
+        this._lerpChannel(ch, 0, dt);
       }
-      if (this.state.openness < 0.008 && this.state.upperLip < 0.005 && this.state.pp < 0.008) {
+      if (this.state.openness < 0.005 && this.state.upperLip < 0.005 && this.state.pp < 0.005) {
         this.state.audioLevel = 0;
         this.state.openness = 0;
         this.state.upperLip = 0;
@@ -252,17 +255,21 @@
         this.state.ff = 0;
         this.state.pp = 0;
         this.state.rest = 1;
-        for (const k of Object.keys(this.vel)) this.vel[k] = 0;
       } else {
         this.state.rest = Math.max(0, 1 - (this.state.mid + this.state.aa + this.state.ee + this.state.oo + this.state.ff + this.state.pp));
       }
       return this.state;
     }
 
-    tick({ audio = null, analyser = null, timeData = null, freqData = null, simSpeechLevel = 0 } = {}) {
+    tick({ audio = null, analyser = null, timeData = null, freqData = null, simSpeechLevel = 0, energy = 0, dt: forcedDt = null } = {}) {
       const now = performance.now();
-      const dt = Math.min(0.05, Math.max(0.004, (now - this.lastTick) / 1000));
+      const dt = forcedDt !== null
+        ? Math.min(0.05, Math.max(0.004, Number(forcedDt) || 0.016))
+        : Math.min(0.05, Math.max(0.004, (now - this.lastTick) / 1000));
       this.lastTick = now;
+
+      const simLevel = Math.max(0, Number(simSpeechLevel || energy || 0));
+      const audioPlaying = Boolean(audio && !audio.paused && !audio.ended);
 
       let targetLevel = 0;
       let targetMid = 0;
@@ -275,16 +282,14 @@
       let targetLower = 0;
       let targetUpper = 0;
 
-      const audioPlaying = Boolean(audio && !audio.paused && !audio.ended);
-
-      if (this.active && (audioPlaying || this.inHoldTail || simSpeechLevel > 0)) {
+      if (this.active && (audioPlaying || simLevel > 0)) {
         const acoustic = audioPlaying
           ? this.analyzeAudio(analyser, timeData, freqData)
-          : { rawRms: simSpeechLevel * 0.22, rms: simSpeechLevel, f1: simSpeechLevel * 0.7, f2: simSpeechLevel * 0.4 };
+          : { rawRms: simLevel * 0.22, rms: Math.min(1, simLevel), bandEnergy: simLevel * 0.65, f1: simLevel * 0.7, f2: simLevel * 0.4 };
 
         // Adaptive syllable-contrast envelope: opens cleanly on voiced peaks, dips cleanly between syllables/pauses
         const vocalEnergy = acoustic.f1 > 0 || acoustic.f2 > 0
-          ? Math.max(acoustic.rawRms, acoustic.f1 * 0.42 + acoustic.f2 * 0.20)
+          ? Math.max(acoustic.rawRms, acoustic.f1 * 0.44 + acoustic.f2 * 0.24)
           : acoustic.rawRms;
 
         if (vocalEnergy < this.envFloor) {
@@ -322,22 +327,19 @@
         const silentAudio = acoustic.rawRms < 0.015;
         const isBilabial = (tv.pp || 0) > 0.45 && normEnv < 0.65;
         const weakClosure = (tv.rest > 0.72 && normEnv < 0.42) || isBilabial;
-        const rawSyllable = (silentAudio || weakClosure) ? 0.0 : Math.pow(Math.max(normEnv * 0.78, acoustic.rms * 0.62), 0.85);
+        const rawSyllable = (silentAudio || weakClosure) ? 0.0 : Math.pow(Math.max(normEnv * 0.76, acoustic.rms * 0.62), 0.85);
 
         const phonemeAperture =
-          (tv.aa || 0) * 0.92 +
-          (tv.ee || 0) * 0.64 +
-          (tv.oo || 0) * 0.66 +
+          (tv.aa || 0) * 0.90 +
+          (tv.ee || 0) * 0.62 +
+          (tv.oo || 0) * 0.64 +
           (tv.ff || 0) * 0.34 +
           (tv.mid || 0) * 0.38;
-        let syllableAmp = rawSyllable * (0.35 + 0.65 * Math.max(0.28, phonemeAperture));
-
-        if (this.inHoldTail) {
-          syllableAmp = Math.max(0.12, syllableAmp * 0.42);
-        }
+        const syllableAmp = rawSyllable * (0.35 + 0.65 * Math.max(0.28, phonemeAperture));
 
         targetLevel = acoustic.rms;
-        targetOpen = Math.min(0.90, syllableAmp);
+        // Conversational openness cap (0.72) prevents wide jaw snaps or excessive teeth exposure
+        targetOpen = Math.min(0.72, syllableAmp);
         targetLower = targetOpen;
 
         const txtWeight = tv.rest > 0.72 ? 0.25 : 0.72;
@@ -365,37 +367,34 @@
         targetFF = (pFF / pSum) * Math.max(0.25, targetOpen);
         targetPP = isBilabial ? Math.min(1, (tv.pp || 0.85) * Math.max(0.45, acoustic.rms + 0.35)) : 0;
 
-        // Anatomically natural proportional upper-lip articulation (~18%–28% of lower-lip excursion)
+        // Coordinated upper-lip articulation: 22% - 28% of lower-lip excursion
         const upperRatio = Math.max(
-          0.18,
-          Math.min(0.28, 0.22 + (tv.aa || 0) * 0.04 + (tv.oo || 0) * 0.03 + (tv.ff || 0) * 0.02 - (tv.mid || 0) * 0.02)
+          0.22,
+          Math.min(0.28, 0.24 + (tv.aa || 0) * 0.03 + (tv.oo || 0) * 0.02 - (tv.mid || 0) * 0.02)
         );
-        targetUpper = targetLower > 0.01 ? targetLower * upperRatio : 0;
+        targetUpper = targetLower > 0.005 ? targetLower * upperRatio : 0;
       }
 
-      // 60 FPS critically damped spring-damper smoothing (responsive ~35ms attack, organic ~65ms release)
-      const atkOmega = 28;
-      const relOmega = 20;
-      const drive = (k, tgt) => this._springChannel(k, tgt, tgt > this.state[k] ? atkOmega : relOmega, dt);
+      // 60 FPS lerp smoothing (attack 0.38, release 0.24)
+      this._lerpChannel("audioLevel", targetLevel, dt);
+      this._lerpChannel("openness", targetOpen, dt);
+      this._lerpChannel("lowerLip", targetLower, dt);
+      this._lerpChannel("upperLip", targetUpper, dt);
+      this._lerpChannel("mid", targetMid, dt);
+      this._lerpChannel("aa", targetAA, dt);
+      this._lerpChannel("ee", targetEE, dt);
+      this._lerpChannel("oo", targetOO, dt);
+      this._lerpChannel("ff", targetFF, dt);
+      this._lerpChannel("pp", targetPP, dt);
 
-      drive("audioLevel", targetLevel);
-      drive("openness", targetOpen);
-      drive("lowerLip", targetLower);
-      drive("upperLip", targetUpper);
-      drive("mid", targetMid);
-      drive("aa", targetAA);
-      drive("ee", targetEE);
-      drive("oo", targetOO);
-      drive("ff", targetFF);
-      drive("pp", targetPP);
-
-      // Keep upper-lip excursion proportionally coordinated with lower-lip at 60 FPS
-      if (this.state.lowerLip > 0.02) {
-        const minUp = this.state.lowerLip * 0.18;
+      // Keep upper-lip strictly coordinated at 22%–28% of lower-lip during speech, 0 on silence
+      if (this.state.lowerLip > 0.004) {
+        const minUp = this.state.lowerLip * 0.22;
         const maxUp = this.state.lowerLip * 0.28;
         if (this.state.upperLip < minUp) this.state.upperLip = minUp;
         else if (this.state.upperLip > maxUp) this.state.upperLip = maxUp;
-      } else if (this.state.lowerLip <= 0.005) {
+      } else {
+        this.state.lowerLip = 0;
         this.state.upperLip = 0;
       }
 
@@ -416,5 +415,10 @@
     }
   }
 
-  window.TuinLipSync = new LipSyncController();
+  if (typeof window !== "undefined") {
+    window.TuinLipSync = new LipSyncController();
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { LipSyncController };
+  }
 })();
