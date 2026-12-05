@@ -1067,9 +1067,6 @@
   function launchMoodMorphAnimation(targetMood) {
     const rootEl = document.documentElement;
     const curtain = $("moodWaveCurtain");
-    const pill = $("morphProgressPill");
-    const labelEl = $("morphProgressLabel");
-    const barEl = $("morphProgressBar");
 
     if (moodMorphTimer) {
       clearTimeout(moodMorphTimer);
@@ -1096,28 +1093,12 @@
       curtain.classList.add("is-active");
     }
 
-    // 3. 4-second live transition progress pill
-    if (pill && labelEl && barEl) {
-      pill.dataset.target = targetMood;
-      labelEl.textContent =
-        targetMood === "partner"
-          ? "Morphing to Caring Partner Mode..."
-          : "Morphing to Study Buddy Mode...";
-      pill.classList.remove("hidden", "is-running");
-      void barEl.offsetWidth;
-      pill.classList.add("is-running");
-    }
-
     moodMorphTimer = setTimeout(() => {
       moodMorphTimer = null;
       isMoodMorphing = false;
       btnMood.disabled = false;
       delete rootEl.dataset.morphing;
       if (curtain) curtain.classList.add("hidden");
-      if (pill) {
-        pill.classList.remove("is-running");
-        pill.classList.add("hidden");
-      }
     }, 4000);
   }
 
