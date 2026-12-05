@@ -269,6 +269,15 @@ html, body {
 
 .brand-group { display: flex; align-items: center; gap: 9px; }
 
+.refresh-btn.is-refreshing svg {
+  animation: spinRefresh 650ms linear infinite;
+}
+
+@keyframes spinRefresh {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 .status-dot {
   width: 9px;
   height: 9px;

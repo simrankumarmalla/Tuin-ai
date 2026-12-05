@@ -149,6 +149,11 @@
   const sysLogsBox = $("sysLogsBox");
 
   const BUTTON_META = {
+    refresh: {
+      name: "Refresh",
+      desc: "Refreshes live status, ping, cloud sync, and active panels cleanly without locking your session.",
+      shortcut: "Shortcut: Ctrl+R or F5",
+    },
     mood: {
       name: "Mood Switcher",
       desc: "Toggles Tuin's personality between Caring Partner mode and focused Study Buddy mode.",
@@ -3153,7 +3158,10 @@
   // -------------------------------------------------------------------------
   document.addEventListener("keydown", (e) => {
     if (!isSessionUnlocked) return;
-    if (e.ctrlKey && e.key.toLowerCase() === "m") {
+    if ((e.ctrlKey && e.key.toLowerCase() === "r") || e.key === "F5") {
+      e.preventDefault();
+      triggerAppRefresh();
+    } else if (e.ctrlKey && e.key.toLowerCase() === "m") {
       e.preventDefault();
       toggleHandsFree();
     } else if (e.ctrlKey && e.key.toLowerCase() === "u") {
@@ -3171,10 +3179,16 @@
   });
 
   // -------------------------------------------------------------------------
-  // Background Status & Live Ping Polling (No CPU Monitor)
+  // Background Status, Live Ping Polling (1.5s) & Top-Left App Refresh
   // -------------------------------------------------------------------------
-  async function pollStatus() {
+  const AUTO_REFRESH_MS = 1500;
+  let isPollingStatus = false;
+  let isManualRefreshing = false;
+
+  async function pollStatus({ force = false } = {}) {
     if (!isSessionUnlocked) return;
+    if (!force && isPollingStatus) return;
+    isPollingStatus = true;
     try {
       const t0 = performance.now();
       const res = await authFetch("/api/status");
@@ -3212,8 +3226,66 @@
       pillPing.textContent = "Offline";
       pillPing.classList.remove("ping-good", "ping-mid");
       pillPing.classList.add("ping-bad");
+    } finally {
+      isPollingStatus = false;
     }
   }
+
+  async function triggerAppRefresh() {
+    const refreshBtn = $("btnRefresh");
+    if (!isSessionUnlocked || isManualRefreshing) return;
+    isManualRefreshing = true;
+    if (refreshBtn) {
+      refreshBtn.classList.add("is-refreshing");
+      refreshBtn.setAttribute("aria-busy", "true");
+    }
+    const prevLabel = avatarStateLabel?.textContent || "Online";
+    setTuinStatus("Refreshing...");
+    const started = Date.now();
+    try {
+      const tasks = [
+        pollStatus({ force: true }),
+        authFetch("/api/auth/status")
+          .then((r) => r.json())
+          .then((st) => {
+            if (st && st.configured !== undefined) latestAuthStatus = st;
+          })
+          .catch(() => {}),
+      ];
+      if (settingsModal && !settingsModal.classList.contains("hidden")) {
+        if (tabBodyMemories && !tabBodyMemories.classList.contains("hidden") && memorySessionToken) {
+          tasks.push(refreshMemoriesTab());
+        } else if (tabBodySecurity && !tabBodySecurity.classList.contains("hidden")) {
+          tasks.push(refreshSecurityTab());
+        }
+      }
+      await Promise.allSettled(tasks);
+      const elapsed = Date.now() - started;
+      if (elapsed < 450) {
+        await new Promise((r) => setTimeout(r, 450 - elapsed));
+      }
+    } finally {
+      isManualRefreshing = false;
+      if (refreshBtn) {
+        refreshBtn.classList.remove("is-refreshing");
+        refreshBtn.removeAttribute("aria-busy");
+      }
+      setTuinStatus(
+        prevLabel === "Refreshing..."
+          ? (handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online")
+          : prevLabel
+      );
+    }
+  }
+
+  if ($("btnRefresh")) {
+    $("btnRefresh").addEventListener("click", triggerAppRefresh);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && isSessionUnlocked) {
+      pollStatus();
+    }
+  });
 
   // Initial Load (Lock Gate First -> Unlocked Session Second)
   async function startUnlockedSession() {
@@ -3236,7 +3308,11 @@
     pollStatus();
     if (!pollTimerStarted) {
       pollTimerStarted = true;
-      setInterval(pollStatus, 4000);
+      setInterval(() => {
+        if (!document.hidden && isSessionUnlocked) {
+          pollStatus();
+        }
+      }, AUTO_REFRESH_MS);
     }
   }
 

@@ -244,8 +244,9 @@ const MIME_TYPES = {
 
 let _lastPingMs = null;
 let _pingTimer = null;
+let _pingInFlight = false;
 
-function measureTcpPing(host, port = 443, timeoutMs = 2500) {
+function measureTcpPing(host, port = 443, timeoutMs = 2000) {
   return new Promise((resolve) => {
     const start = process.hrtime.bigint();
     const sock = net.createConnection({ host, port });
@@ -266,29 +267,35 @@ function measureTcpPing(host, port = 443, timeoutMs = 2500) {
 }
 
 async function updatePingOnce() {
-  const hosts = [];
-  const supaUrl = (process.env.SUPABASE_URL || "").trim();
-  if (supaUrl) {
-    try {
-      const u = new URL(supaUrl);
-      if (u.hostname) hosts.push(u.hostname);
-    } catch {}
-  }
-  hosts.push("generativelanguage.googleapis.com");
-  for (const h of hosts) {
-    const ms = await measureTcpPing(h, 443, 2500);
-    if (ms !== null) {
-      _lastPingMs = ms;
-      return ms;
+  if (_pingInFlight) return _lastPingMs;
+  _pingInFlight = true;
+  try {
+    const hosts = [];
+    const supaUrl = (process.env.SUPABASE_URL || "").trim();
+    if (supaUrl) {
+      try {
+        const u = new URL(supaUrl);
+        if (u.hostname) hosts.push(u.hostname);
+      } catch {}
     }
+    hosts.push("generativelanguage.googleapis.com");
+    for (const h of hosts) {
+      const ms = await measureTcpPing(h, 443, 2000);
+      if (ms !== null) {
+        _lastPingMs = ms;
+        return ms;
+      }
+    }
+    _lastPingMs = null;
+    return null;
+  } finally {
+    _pingInFlight = false;
   }
-  _lastPingMs = null;
-  return null;
 }
 
 function startPingMonitor() {
   updatePingOnce();
-  _pingTimer = setInterval(updatePingOnce, 5000);
+  _pingTimer = setInterval(updatePingOnce, 1500);
   if (_pingTimer.unref) _pingTimer.unref();
 }
 
