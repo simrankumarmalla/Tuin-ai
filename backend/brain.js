@@ -132,6 +132,22 @@ const TOOL_DECLARATIONS = [
     },
   },
   {
+    name: "web_search",
+    description:
+      "Searches Google in Windows default browser or a specific allowlisted browser (chrome, edge, brave) whenever Simran asks to search for anything.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        query: { type: "STRING", description: "The search query text." },
+        browser: {
+          type: "STRING",
+          description: "Optional browser target: default, chrome, edge, or brave.",
+        },
+      },
+      required: ["query"],
+    },
+  },
+  {
     name: "search_google",
     description: "Opens Google Search in the browser.",
     parameters: {
@@ -172,6 +188,14 @@ const TOOL_DECLARATIONS = [
 ];
 
 async function ensureQuickAppCommandExecuted(userPrompt, calledTools = new Set()) {
+  const alreadySearched = calledTools.has("web_search") || calledTools.has("search_google");
+  if (!alreadySearched) {
+    const searchCmd = tools.parseSearchCommand(userPrompt);
+    if (searchCmd.matched) {
+      return tools.webSearchDetailed(searchCmd.query, searchCmd.browser);
+    }
+  }
+
   const txt = String(userPrompt || "").toLowerCase().trim();
   const hasLaunchVerb = /\b(open|launch|start|run|visit|go|kholo|khol|chalu|play)\b/i.test(txt);
   const isStandaloneCommand = /^(nxtwave|nxt\s*wave|learning\s*portal|ccbp|youtube|yt|linkedin|instagram|insta|github|gmail|speedtest|speed\s*test|antigravity|edge|brave|terminal|powershell|pwsh|camera|paint|mspaint|photos|snipping\s*tool|settings|microsoft\s*store|to\s*do|todo|weather|hill\s*climb\s*racing|nahimic|lenovo\s*vantage|calculator|calc|spotify|whatsapp|vs\s*code|vscode|notepad|explorer)[!?.]*$/i.test(txt);
@@ -235,6 +259,8 @@ async function executeToolCall(name, args = {}) {
       return tools.playSong(args.song_name);
     case "youtube_search_and_type":
       return tools.youtubeSearchAndType(args.search_text);
+    case "web_search":
+      return tools.webSearch(args.query, args.browser || "default");
     case "search_google":
       return tools.searchGoogle(args.query);
     case "open_whatsapp":
@@ -449,6 +475,19 @@ class TuinBrain {
   }
 
   async ask(userText, attachment = null) {
+    const hasAttachment = Boolean(attachment && attachment.dataBase64);
+    const directSearch = !hasAttachment ? tools.parseSearchCommand(userText) : { matched: false };
+    if (directSearch.matched && !String(userText || "").includes("\n")) {
+      memory.logConversation("user", userText, "laptop").catch(() => {});
+      const searchRes = await tools.webSearchDetailed(directSearch.query, directSearch.browser);
+      const replyText = searchRes.message;
+      this.history.push({ role: "user", parts: [{ text: userText }] });
+      this.history.push({ role: "model", parts: [{ text: replyText }] });
+      this._sanitizeHistory();
+      memory.logConversation("assistant", replyText, "laptop").catch(() => {});
+      return replyText;
+    }
+
     if (!this.apiKey || this.apiKey === "your_gemini_api_key_here") {
       return "Jaan, I need your Gemini API key before we can chat! Please check your dot env file.";
     }
@@ -466,7 +505,6 @@ class TuinBrain {
       hour12: true,
     });
     const promptWithTime = `[Current Local Date & Time: ${nowLabel}]\n${userText}`;
-    const hasAttachment = Boolean(attachment && attachment.dataBase64);
     const userParts = this._buildUserParts(promptWithTime, attachment);
 
     this._sanitizeHistory();
@@ -664,4 +702,9 @@ class TuinBrain {
   }
 }
 
-module.exports = new TuinBrain();
+const brainInstance = new TuinBrain();
+brainInstance.TOOL_DECLARATIONS = TOOL_DECLARATIONS;
+brainInstance.executeToolCall = executeToolCall;
+brainInstance.ensureQuickAppCommandExecuted = ensureQuickAppCommandExecuted;
+
+module.exports = brainInstance;

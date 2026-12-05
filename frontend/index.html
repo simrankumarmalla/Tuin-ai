@@ -6,7 +6,7 @@
   <title>Tuin 💋 - AI Life Partner</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="alternate icon" href="/tuin_icon.ico" />
-  <link rel="stylesheet" href="/css/style.css?v=20261224" />
+  <link rel="stylesheet" href="/css/style.css?v=20261225" />
 </head>
 <body>
   <div class="mood-wave-curtain hidden" id="moodWaveCurtain" aria-hidden="true"></div>
@@ -27,13 +27,6 @@
           <button type="button" class="icon-btn" id="btnMood" data-tip="mood" aria-label="Mood Switcher">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
           </button>
-
-          <div class="pomo-wrap">
-            <button type="button" class="icon-btn" id="btnPomo" data-tip="pomo" aria-label="Focus Timer">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-            </button>
-            <span class="pomo-badge hidden" id="pomoBadge">25:00</span>
-          </div>
 
           <button type="button" class="icon-btn" id="btnQuickApps" data-tip="quickApps" aria-label="Quick Apps">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
@@ -102,20 +95,22 @@
 
         <div class="chat-scroll" id="chatScroll"></div>
 
-        <!--
-          From Uiverse.io by SouravBandyopadhyay - https://uiverse.io/SouravBandyopadhyay/fresh-squid-60
-          MIT License, Copyright (c) SouravBandyopadhyay (Sourav Bandyopadhyay)
-        -->
         <div class="thinking-bar hidden" id="thinkingBar">
-          <div class="tuin-heart-loader-wrap">
-            <div class="tuin-cssload-main">
-              <div class="tuin-cssload-heart">
-                <span class="tuin-cssload-heartL"></span>
-                <span class="tuin-cssload-heartR"></span>
-                <span class="tuin-cssload-square"></span>
-              </div>
-              <div class="tuin-cssload-shadow"></div>
-            </div>
+          <div class="tuin-book-loader" aria-hidden="true">
+            <svg class="tuin-book-base" viewBox="0 0 36 26" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 C14 3.5, 7 3.5, 3 5.5 V22 C7 20, 14 20, 18 22.5 C22 20, 29 20, 33 22 V5.5 C29 3.5, 22 3.5, 18 6 Z" fill="var(--bg-tint)" />
+              <line x1="18" y1="6" x2="18" y2="22.5" />
+            </svg>
+            <svg class="tuin-book-leaf tuin-book-leaf-1" viewBox="0 0 18 26" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M0.8 6 C4.8 3.6, 10.8 3.6, 14.8 5.6 V21.6 C10.8 19.8, 4.8 19.8, 0.8 22.2 Z" fill="var(--bg-card)" />
+              <line x1="4.2" y1="10" x2="11.2" y2="9.6" />
+              <line x1="4.2" y1="14.2" x2="11.2" y2="13.8" />
+            </svg>
+            <svg class="tuin-book-leaf tuin-book-leaf-2" viewBox="0 0 18 26" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M0.8 6 C4.8 3.6, 10.8 3.6, 14.8 5.6 V21.6 C10.8 19.8, 4.8 19.8, 0.8 22.2 Z" fill="var(--bg-card)" />
+              <line x1="4.2" y1="10" x2="11.2" y2="9.6" />
+              <line x1="4.2" y1="14.2" x2="11.2" y2="13.8" />
+            </svg>
           </div>
           <span class="thinking-text">Tuin is thinking...</span>
         </div>
@@ -486,9 +481,6 @@
             <button type="button" class="icon-btn" id="btnSysFixSpotify" data-tip="sysFixSpotify" aria-label="Fix Spotify">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
             </button>
-            <button type="button" class="icon-btn" id="btnSysResetTimer" data-tip="sysResetTimer" aria-label="Reset Focus Timer">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-            </button>
             <button type="button" class="icon-btn" id="btnSysClearChat" data-tip="sysClearChat" aria-label="Clear Chat">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
             </button>
@@ -738,10 +730,10 @@
     <div class="info-popover-shortcut hidden" id="infoPopoverShortcut"></div>
   </div>
 
-  <script defer src="/vendor/face-api/face-api.js?v=20261224"></script>
-  <script type="module" src="/js/particles.js?v=20261224"></script>
-  <script src="/js/lipsync.js?v=20261224"></script>
-  <script src="/js/avatar.js?v=20261224"></script>
-  <script src="/js/app.js?v=20261224"></script>
+  <script defer src="/vendor/face-api/face-api.js?v=20261225"></script>
+  <script type="module" src="/js/particles.js?v=20261225"></script>
+  <script src="/js/lipsync.js?v=20261225"></script>
+  <script src="/js/avatar.js?v=20261225"></script>
+  <script src="/js/app.js?v=20261225"></script>
 </body>
 </html>

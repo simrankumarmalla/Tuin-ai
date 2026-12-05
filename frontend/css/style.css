@@ -299,19 +299,6 @@ html, body {
   gap: 8px;
 }
 
-.pomo-wrap { display: inline-flex; align-items: center; gap: 6px; }
-
-.pomo-badge {
-  background: var(--bg-tint);
-  border: 1px solid var(--border-focus);
-  color: var(--text-accent);
-  border-radius: 12px;
-  padding: 3px 10px;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .status-pills {
   display: flex;
   align-items: center;
@@ -669,21 +656,44 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
 }
 .bubble-ticks { color: var(--accent); font-size: 11px; }
 
-/* Thinking Loader Bar */
+/* Thinking Loader Bar (Animated Turning-Pages Book) */
 .thinking-bar { display: flex; align-items: center; gap: 10px; padding: 2px 8px; flex-shrink: 0; }
 .thinking-text { font-size: 13px; font-style: italic; font-weight: 500; color: var(--text-accent); }
 
-.tuin-heart-loader-wrap { position: relative; width: 34px; height: 32px; flex-shrink: 0; }
-.tuin-cssload-main { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.42); }
-.tuin-cssload-main * { font-size: 56px; }
-.tuin-cssload-heart { animation: tuin-cssload-heart 2.88s cubic-bezier(0.75, 0, 0.5, 1) infinite normal; position: relative; }
-.tuin-cssload-heartL { width: 1em; height: 1em; border: 1px solid var(--accent); background-color: var(--accent); border-radius: 100%; position: absolute; display: block; transform: translate(-28px, -27px); }
-.tuin-cssload-heartR { width: 1em; height: 1em; border: 1px solid var(--accent); background-color: var(--accent); border-radius: 100%; position: absolute; display: block; transform: translate(28px, -27px); }
-.tuin-cssload-square { width: 1em; height: 1em; border: 1px solid var(--accent); background-color: var(--accent); position: relative; display: block; transform: scale(1) rotate(-45deg); animation: tuin-cssload-square 2.88s cubic-bezier(0.75, 0, 0.5, 1) infinite normal; }
-.tuin-cssload-shadow { position: relative; top: 26px; left: 50%; width: 1em; height: 0.24em; background-color: var(--border-primary); border-radius: 50%; transform: translateX(-50%); animation: tuin-cssload-shadow 2.88s cubic-bezier(0.75, 0, 0.5, 1) infinite normal; }
-@keyframes tuin-cssload-square { 50% { border-radius: 100%; transform: scale(0.5) rotate(-45deg); } 100% { transform: scale(1) rotate(-45deg); } }
-@keyframes tuin-cssload-heart { 50% { transform: rotate(360deg); } 100% { transform: rotate(720deg); } }
-@keyframes tuin-cssload-shadow { 50% { transform: translateX(-50%) scale(0.5); } }
+.tuin-book-loader {
+  position: relative;
+  width: 36px;
+  height: 26px;
+  flex-shrink: 0;
+  color: var(--accent-primary);
+  perspective: 140px;
+  transform-style: preserve-3d;
+}
+.tuin-book-base {
+  width: 36px;
+  height: 26px;
+  display: block;
+}
+.tuin-book-leaf {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 18px;
+  height: 26px;
+  transform-origin: left center;
+  backface-visibility: visible;
+  will-change: transform, opacity;
+  animation: tuin-page-turn 1.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.tuin-book-leaf-2 {
+  animation-delay: -0.75s;
+}
+@keyframes tuin-page-turn {
+  0% { transform: rotateY(0deg); opacity: 0.95; }
+  45% { transform: rotateY(-120deg); opacity: 1; }
+  80% { transform: rotateY(-172deg); opacity: 0.35; }
+  100% { transform: rotateY(-172deg); opacity: 0; }
+}
 
 /* Attachment Chip */
 .attach-chip {

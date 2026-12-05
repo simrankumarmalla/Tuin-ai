@@ -708,12 +708,196 @@ async function youtubeSearchAndType(searchText) {
   return openYoutubeAndSearch(searchText);
 }
 
+const SEARCH_BROWSER_ALLOWLIST = Object.freeze({
+  default: {
+    id: "default",
+    label: "your default browser",
+    candidates: [],
+  },
+  chrome: {
+    id: "chrome",
+    label: "Google Chrome",
+    candidates: [
+      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+      path.join(process.env.LOCALAPPDATA || "", "Google", "Chrome", "Application", "chrome.exe"),
+    ],
+  },
+  edge: {
+    id: "edge",
+    label: "Microsoft Edge",
+    candidates: [
+      "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    ],
+  },
+  brave: {
+    id: "brave",
+    label: "Brave Browser",
+    candidates: [
+      "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
+      "C:\\Program Files (x86)\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
+      path.join(process.env.LOCALAPPDATA || "", "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+    ],
+  },
+});
+
+function normalizeSearchBrowser(rawBrowser) {
+  const clean = String(rawBrowser || "").toLowerCase().trim();
+  if (clean === "chrome" || clean === "google chrome") return "chrome";
+  if (clean === "edge" || clean === "microsoft edge" || clean === "ms edge" || clean === "msedge") return "edge";
+  if (clean === "brave" || clean === "brave browser") return "brave";
+  return "default";
+}
+
+function parseSearchCommand(rawPrompt) {
+  const text = String(rawPrompt || "").trim().replace(/\s+/g, " ");
+  if (!text) return { matched: false, query: "", browser: "default" };
+
+  const browserToken = "(google\\s+chrome|chrome|microsoft\\s+edge|ms\\s*edge|msedge|edge|brave\\s+browser|brave|default\\s+browser|default)";
+  const cleanQueryText = (q) => String(q || "").trim().replace(/[?\s]+$/, "").trim();
+
+  let m = text.match(new RegExp(`^(?:tuin[,:\\s]+)?use\\s+${browserToken}\\s+to\\s+search(?:\\s+for)?\\s+(.+)$`, "i"));
+  if (m) {
+    const query = cleanQueryText(m[2]);
+    if (query) return { matched: true, query, browser: normalizeSearchBrowser(m[1]) };
+  }
+
+  m = text.match(new RegExp(`^(?:tuin[,:\\s]+)?search\\s+(?:on|in)\\s+${browserToken}\\s+(?:for\\s+)?(.+)$`, "i"));
+  if (m) {
+    const query = cleanQueryText(m[2]);
+    if (query) return { matched: true, query, browser: normalizeSearchBrowser(m[1]) };
+  }
+
+  m = text.match(new RegExp(`^(?:tuin[,:\\s]+)?search(?:\\s+for)?\\s+(.+?)\\s+(?:on|in)\\s+${browserToken}[.?!]*$`, "i"));
+  if (m) {
+    const query = cleanQueryText(m[1]);
+    if (query) return { matched: true, query, browser: normalizeSearchBrowser(m[2]) };
+  }
+
+  m = text.match(/^(?:tuin[,:\s]+)?search(?:\s+for)?\s+(.+)$/i);
+  if (m) {
+    const query = cleanQueryText(m[1]);
+    if (query) return { matched: true, query, browser: "default" };
+  }
+
+  return { matched: false, query: "", browser: "default" };
+}
+
+async function webSearchDetailed(query, browser = "default") {
+  const cleanQuery = String(query || "").trim();
+  const normalizedBrowser = normalizeSearchBrowser(browser);
+  const targetMeta = SEARCH_BROWSER_ALLOWLIST[normalizedBrowser] || SEARCH_BROWSER_ALLOWLIST.default;
+
+  if (!cleanQuery) {
+    return {
+      ok: false,
+      query: "",
+      browser: normalizedBrowser,
+      url: "",
+      launcher: "none",
+      message: "Tell me what you want to search for, jaan.",
+    };
+  }
+
+  const rawSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(cleanQuery)}`;
+  const checked = validateAllowedHttpsUrl(rawSearchUrl);
+  if (!checked.ok) {
+    recordToolLog(`[WEB SEARCH BLOCKED] ${cleanQuery} -> ${checked.error}`);
+    return {
+      ok: false,
+      query: cleanQuery,
+      browser: normalizedBrowser,
+      url: "",
+      launcher: "blocked",
+      message: `Search URL blocked: ${checked.error}`,
+    };
+  }
+
+  const searchUrl = checked.url;
+
+  if (process.env.TUIN_TEST_DRY_LAUNCH === "1") {
+    const dryMsg = `Searching for ${cleanQuery} in ${targetMeta.label}.`;
+    recordToolLog(`[TOOL EXECUTED] web_search('${cleanQuery}', '${normalizedBrowser}') [dry-run] -> ${searchUrl}`);
+    return {
+      ok: true,
+      query: cleanQuery,
+      browser: normalizedBrowser,
+      url: searchUrl,
+      launcher: normalizedBrowser === "default" ? "rundll32.exe" : targetMeta.id,
+      dryRun: true,
+      message: dryMsg,
+    };
+  }
+
+  if (normalizedBrowser !== "default") {
+    const exe = targetMeta.candidates.find((p) => p && fs.existsSync(p));
+    if (exe) {
+      try {
+        spawn(exe, [searchUrl], { shell: false, detached: true, stdio: "ignore" }).unref();
+        const msg = `Searching for ${cleanQuery} in ${targetMeta.label}.`;
+        recordToolLog(`[TOOL EXECUTED] web_search('${cleanQuery}', '${normalizedBrowser}') -> ${path.basename(exe)}`);
+        return {
+          ok: true,
+          query: cleanQuery,
+          browser: normalizedBrowser,
+          url: searchUrl,
+          launcher: path.basename(exe),
+          message: msg,
+        };
+      } catch (err) {
+        recordToolLog(`[WEB SEARCH ERROR] ${targetMeta.label}: ${err.message}`);
+      }
+    }
+  }
+
+  try {
+    spawn("rundll32.exe", ["url.dll,FileProtocolHandler", searchUrl], {
+      shell: false,
+      detached: true,
+      stdio: "ignore",
+    }).unref();
+    const fallbackNote =
+      normalizedBrowser !== "default"
+        ? ` (${targetMeta.label} executable was not found, used default browser)`
+        : "";
+    const msg =
+      normalizedBrowser === "default"
+        ? `Searching for ${cleanQuery} in your default browser.`
+        : `Searching for ${cleanQuery} in your default browser${fallbackNote}.`;
+    recordToolLog(`[TOOL EXECUTED] web_search('${cleanQuery}', 'default') -> rundll32.exe`);
+    return {
+      ok: true,
+      query: cleanQuery,
+      browser: normalizedBrowser === "default" ? "default" : "default",
+      url: searchUrl,
+      launcher: "rundll32.exe",
+      message: msg,
+    };
+  } catch (err) {
+    const fallback = await openUrlInBrowser(searchUrl);
+    const msg = fallback.ok
+      ? `Searching for ${cleanQuery} in your default browser.`
+      : `Could not launch browser search: ${fallback.error || err.message}`;
+    recordToolLog(`[TOOL EXECUTED] web_search('${cleanQuery}', '${normalizedBrowser}') -> ${fallback.method}`);
+    return {
+      ok: fallback.ok,
+      query: cleanQuery,
+      browser: normalizedBrowser,
+      url: searchUrl,
+      launcher: fallback.method,
+      message: msg,
+    };
+  }
+}
+
+async function webSearch(query, browser = "default") {
+  const res = await webSearchDetailed(query, browser);
+  return res.message;
+}
+
 async function searchGoogle(query) {
-  const clean = String(query || "").trim();
-  await openUrlInBrowser(`https://www.google.com/search?q=${encodeURIComponent(clean)}`);
-  const msg = `Opened a Google search for '${clean}' in your browser, meri jaan.`;
-  recordToolLog(`[TOOL EXECUTED] search_google('${clean}') -> ${msg}`);
-  return msg;
+  return webSearch(query, "default");
 }
 
 async function openWhatsapp(contactOrMessage = "") {
@@ -945,6 +1129,10 @@ module.exports = {
   playSong,
   youtubeSearchAndType,
   searchGoogle,
+  webSearch,
+  webSearchDetailed,
+  parseSearchCommand,
+  normalizeSearchBrowser,
   openWhatsapp,
   systemControl,
   startStudyTimer,

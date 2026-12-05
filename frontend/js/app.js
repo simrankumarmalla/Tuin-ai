@@ -67,7 +67,6 @@
   const SVG_ICONS = {
     heart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
     book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
-    clock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
     pause: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
     play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
     volumeOn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
@@ -84,8 +83,6 @@
   const entryMsg = $("entryMsg");
   const btnSend = $("btnSend");
   const btnMood = $("btnMood");
-  const btnPomo = $("btnPomo");
-  const pomoBadge = $("pomoBadge");
   const btnQuickApps = $("btnQuickApps");
   const btnSettings = $("btnSettings");
   const btnStopSpeaking = $("btnStopSpeaking");
@@ -157,10 +154,6 @@
     mood: {
       name: "Mood Switcher",
       desc: "Toggles Tuin's personality between Caring Partner mode and focused Study Buddy mode.",
-    },
-    pomo: {
-      name: "Focus Timer",
-      desc: "Starts, pauses, or resets a 25-minute Pomodoro study session with a voice alert when time is up.",
     },
     quickApps: {
       name: "Quick Apps",
@@ -400,10 +393,6 @@
       name: "Fix Spotify",
       desc: "Closes hung Spotify background processes on Windows.",
     },
-    sysResetTimer: {
-      name: "Reset Timer",
-      desc: "Resets the 25-minute Pomodoro timer back to 25:00.",
-    },
     sysClearChat: {
       name: "Clear Chat",
       desc: "Clears visible chat messages and resets the active session history.",
@@ -415,10 +404,6 @@
   let isMuted = false;
   let thinkingCount = 0;
   let attachedFile = null;
-  let pomoRunning = false;
-  let pomoPaused = false;
-  let pomoRemaining = 25 * 60;
-  let pomoTimerId = null;
 
   // Serial Turn Queue (guarantees typed & voice messages never collide)
   let turnQueueTail = Promise.resolve();
@@ -1135,61 +1120,6 @@
         syncThemeAttributes();
       }
     } catch {}
-  });
-
-  function fmtTimer(secs) {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  }
-
-  function resetPomodoro() {
-    pomoRunning = false;
-    pomoPaused = false;
-    if (pomoTimerId) clearInterval(pomoTimerId);
-    pomoTimerId = null;
-    pomoRemaining = 25 * 60;
-    btnPomo.innerHTML = SVG_ICONS.clock;
-    btnPomo.classList.remove("accent");
-    pomoBadge.classList.add("hidden");
-  }
-
-  btnPomo.addEventListener("click", () => {
-    if (!pomoRunning) {
-      pomoRunning = true;
-      pomoPaused = false;
-      btnPomo.innerHTML = SVG_ICONS.pause;
-      btnPomo.classList.add("accent");
-      pomoBadge.textContent = fmtTimer(pomoRemaining);
-      pomoBadge.classList.remove("hidden");
-      addChatBubble(
-        "Tuin",
-        pomoRemaining < 25 * 60
-          ? "Resumed your focus timer, meri jaan!"
-          : "Started your 25-minute focus timer, meri jaan. Focus well and I will remind you to rest!",
-        true
-      );
-      pomoTimerId = setInterval(() => {
-        pomoRemaining = Math.max(0, pomoRemaining - 1);
-        pomoBadge.textContent = fmtTimer(pomoRemaining);
-        if (pomoRemaining === 0) {
-          resetPomodoro();
-          const alert = "Sunona jaan, your 25-minute focus timer is complete! Take a short break and drink water for me.";
-          addChatBubble("Tuin", alert, true);
-          playVoiceReply(alert);
-        }
-      }, 1000);
-    } else {
-      pomoRunning = false;
-      pomoPaused = true;
-      if (pomoTimerId) clearInterval(pomoTimerId);
-      pomoTimerId = null;
-      btnPomo.innerHTML = SVG_ICONS.clock;
-      btnPomo.classList.remove("accent");
-      pomoBadge.textContent = fmtTimer(pomoRemaining);
-      pomoBadge.classList.remove("hidden");
-      addChatBubble("Tuin", `Paused your focus timer at ${fmtTimer(pomoRemaining)}, sona. Click the timer button anytime to resume!`, true);
-    }
   });
 
   btnVoiceToggle.addEventListener("click", async () => {
@@ -2173,11 +2103,6 @@
     });
     const data = await res.json();
     sysFeedback.textContent = data.message;
-  });
-
-  $("btnSysResetTimer").addEventListener("click", () => {
-    resetPomodoro();
-    sysFeedback.textContent = "Focus timer reset to 25:00.";
   });
 
   $("btnSysClearChat").addEventListener("click", async () => {
@@ -3207,8 +3132,8 @@
 
       sysStatsCard.textContent =
         `Battery: ${data.battery?.detail || "AC Power"}   |   Ping: ${ping} ms\n` +
-        `Focus Timer: ${fmtTimer(pomoRemaining)} (${pomoRunning ? "Running" : (pomoPaused ? "Paused" : "Ready")})   |   Cloud: ${data.cloudConnected ? "Connected" : "Local"}\n` +
-        `Voice Engine: ${data.voiceEngine}   |   AI Engine: ${data.model}`;
+        `Cloud Sync: ${data.cloudConnected ? "Connected" : "Local"}   |   Voice Engine: ${data.voiceEngine}\n` +
+        `AI Engine: ${data.model}`;
 
       sysLogsBox.textContent =
         data.toolLogs && data.toolLogs.length > 0
