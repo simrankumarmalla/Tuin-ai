@@ -253,7 +253,7 @@ class TuinBrain {
     this.apiKey = (process.env.GEMINI_API_KEY || "").trim();
     this.modelIndex = 0;
     this.currentModel = MODEL_POOL[0];
-    this.mood = "partner";
+    this.mood = "study";
     this.history = []; // [{ role: 'user'|'model', parts: [{ text }] }]
     this._cachedMemoryContext = null;
     this._memoryCacheTime = 0;

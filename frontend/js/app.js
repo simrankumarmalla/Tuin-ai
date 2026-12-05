@@ -406,7 +406,7 @@
   };
 
   // App State
-  let currentMood = "partner";
+  let currentMood = "study";
   let isMuted = false;
   let thinkingCount = 0;
   let attachedFile = null;
@@ -1063,17 +1063,7 @@
   // -------------------------------------------------------------------------
   btnMood.addEventListener("click", async () => {
     const next = currentMood === "partner" ? "study" : "partner";
-    try {
-      const res = await authFetch("/api/mood", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mood: next }),
-      });
-      const data = await res.json();
-      currentMood = data.mood || next;
-    } catch {
-      currentMood = next;
-    }
+    currentMood = next;
     if (currentMood === "study") {
       btnMood.innerHTML = SVG_ICONS.book;
       btnMood.classList.remove("accent");
@@ -1085,6 +1075,19 @@
       setTuinStatus("Partner Mode");
       addChatBubble("Tuin", "Back in Partner Mode, meri jaan! Tell me about your day.", true);
     }
+    syncThemeAttributes();
+    try {
+      const res = await authFetch("/api/mood", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mood: next }),
+      });
+      const data = await res.json();
+      if (data.mood && data.mood !== currentMood) {
+        currentMood = data.mood;
+        syncThemeAttributes();
+      }
+    } catch {}
   });
 
   function fmtTimer(secs) {
@@ -1546,6 +1549,7 @@
     if (id === "settingsModal") {
       lockMemorySection("", { notifyBackend: true });
     }
+    syncThemeAttributes();
   }
   document.querySelectorAll("[data-close]").forEach((b) => {
     b.addEventListener("click", () => closeModal(b.dataset.close));
@@ -1710,6 +1714,7 @@
     if (memRingBox) {
       memRingBox.classList.toggle("hidden", !latestAuthStatus.hasFaceId);
     }
+    syncThemeAttributes();
   }
 
   function applyUnlockedMemoryToken(memToken, statusObj = null) {
@@ -1721,6 +1726,7 @@
     const unlockedWrap = $("memoryUnlockedContent");
     if (lockCard) lockCard.classList.add("hidden");
     if (unlockedWrap) unlockedWrap.classList.remove("hidden");
+    syncThemeAttributes();
     refreshMemoriesTab();
   }
 
@@ -2050,6 +2056,7 @@
       if (isSec) refreshSecurityTab();
       else pollStatus();
     }
+    syncThemeAttributes();
   }
 
   btnSettings.addEventListener("click", () => {
@@ -2257,6 +2264,7 @@
             isSessionUnlocked = true;
             setTimeout(() => {
               tuinLockOverlay.classList.add("hidden");
+              syncThemeAttributes();
               startUnlockedSession();
             }, 350);
             return;
@@ -2604,6 +2612,26 @@
   const lockRecoveryCreatedView = $("lockRecoveryCreatedView");
   const lockRecoverView = $("lockRecoverView");
 
+  function syncThemeAttributes() {
+    const rootEl = document.documentElement;
+    const mood = currentMood === "partner" ? "partner" : "study";
+    const mainLocked = Boolean(tuinLockOverlay && !tuinLockOverlay.classList.contains("hidden"));
+    const memLocked = Boolean(
+      settingsModal &&
+        !settingsModal.classList.contains("hidden") &&
+        tabBodyMemories &&
+        !tabBodyMemories.classList.contains("hidden") &&
+        $("memoryLockCard") &&
+        !$("memoryLockCard").classList.contains("hidden")
+    );
+    const anyLocked = mainLocked || memLocked;
+    rootEl.dataset.mood = mood;
+    rootEl.dataset.locked = anyLocked ? "true" : "false";
+    rootEl.dataset.lockState = mainLocked ? "locked" : memLocked ? "memory-locked" : "unlocked";
+    rootEl.dataset.theme = anyLocked ? "crimson" : mood;
+  }
+  syncThemeAttributes();
+
   let selectedOtpChannel = "email";
   let otpExpiryInterval = null;
   let otpCooldownInterval = null;
@@ -2803,6 +2831,7 @@
         startLockFaceScan();
       }
     }
+    syncThemeAttributes();
   }
 
   async function requestOtpCode() {
@@ -2902,6 +2931,7 @@
     latestAuthStatus = data.status || latestAuthStatus;
     isSessionUnlocked = true;
     tuinLockOverlay.classList.add("hidden");
+    syncThemeAttributes();
     startUnlockedSession();
   }
 
@@ -3013,6 +3043,7 @@
   }
   $("btnEnterAfterRecovery").addEventListener("click", () => {
     tuinLockOverlay.classList.add("hidden");
+    syncThemeAttributes();
     startUnlockedSession();
   });
 

@@ -75,9 +75,19 @@ if (container) {
   scene.add(points);
 
   const clock = new THREE.Clock();
+  let lastBgHex = 0x0f172a;
 
   function animate() {
     requestAnimationFrame(animate);
+    const ds = document.documentElement.dataset;
+    const isLocked = ds.locked === "true";
+    const isPartner = ds.mood === "partner";
+    const targetBgHex = isLocked ? 0x1f070a : isPartner ? 0x1a0812 : 0x0f172a;
+    if (targetBgHex !== lastBgHex) {
+      lastBgHex = targetBgHex;
+      scene.background.setHex(targetBgHex);
+    }
+
     const time = clock.getElapsedTime();
     const rawAmp = window.tuinAudioLevel || 0;
     const voiceAmp = rawAmp > 0.025 ? rawAmp : 0;
@@ -115,9 +125,19 @@ if (container) {
       posArr[i3 + 1] += (ty - posArr[i3 + 1]) * 0.12;
       posArr[i3 + 2] += (tz - posArr[i3 + 2]) * 0.12;
 
-      colArr[i3] = 0.16 + crackFire * 0.56 + voiceAmp * 0.14;
-      colArr[i3 + 1] = 0.42 + crackFire * 0.48 + voiceAmp * 0.12;
-      colArr[i3 + 2] = 1.0;
+      if (isLocked) {
+        colArr[i3] = 0.94;
+        colArr[i3 + 1] = 0.14 + crackFire * 0.28 + voiceAmp * 0.08;
+        colArr[i3 + 2] = 0.16 + crackFire * 0.22;
+      } else if (isPartner) {
+        colArr[i3] = 0.96;
+        colArr[i3 + 1] = 0.28 + crackFire * 0.44 + voiceAmp * 0.10;
+        colArr[i3 + 2] = 0.58 + crackFire * 0.18;
+      } else {
+        colArr[i3] = 0.16 + crackFire * 0.56 + voiceAmp * 0.14;
+        colArr[i3 + 1] = 0.42 + crackFire * 0.48 + voiceAmp * 0.12;
+        colArr[i3 + 2] = 1.0;
+      }
     }
 
     geometry.attributes.position.needsUpdate = true;

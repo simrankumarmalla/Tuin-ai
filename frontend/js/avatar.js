@@ -94,6 +94,8 @@
     uniform float uHeadRoll;
     uniform float uBreath;
     uniform float uActiveGlow;
+    uniform vec3 uHaloBase;
+    uniform vec3 uHaloActive;
 
     uniform vec4 uEyeL;
     uniform vec4 uEyeR;
@@ -266,7 +268,7 @@
       }
       if (dist > 0.0) {
         float haloA = smoothstep(4.5, 0.0, dist) * mix(0.42, 0.90, uActiveGlow);
-        vec3 haloCol = mix(vec3(0.231, 0.510, 0.965), vec3(0.145, 0.388, 0.922), uActiveGlow);
+        vec3 haloCol = mix(uHaloBase, uHaloActive, uActiveGlow);
         gl_FragColor = vec4(haloCol, haloA);
         return;
       }
@@ -303,7 +305,7 @@
       }
 
       float edgeAA = smoothstep(0.0, -2.5, dist);
-      vec3 finalCol = mix(vec3(0.231, 0.510, 0.965), col, edgeAA);
+      vec3 finalCol = mix(uHaloBase, col, edgeAA);
       gl_FragColor = vec4(finalCol, 1.0);
     }
   `;
@@ -358,6 +360,8 @@
   const uHeadRoll = uni("uHeadRoll");
   const uBreath = uni("uBreath");
   const uActiveGlow = uni("uActiveGlow");
+  const uHaloBase = uni("uHaloBase");
+  const uHaloActive = uni("uHaloActive");
   const uEyeL = uni("uEyeL");
   const uEyeR = uni("uEyeR");
   const uEyeSkinL = uni("uEyeSkinL");
@@ -516,6 +520,18 @@
     gl.uniform1f(uHeadRoll, headRoll);
     gl.uniform1f(uBreath, breath);
     gl.uniform1f(uActiveGlow, isSpeaking || isThinking ? 1.0 : 0.0);
+
+    const ds = document.documentElement.dataset;
+    if (ds.locked === "true") {
+      gl.uniform3f(uHaloBase, 0.937, 0.267, 0.267);
+      gl.uniform3f(uHaloActive, 0.863, 0.149, 0.149);
+    } else if (ds.mood === "partner") {
+      gl.uniform3f(uHaloBase, 0.898, 0.663, 0.612);
+      gl.uniform3f(uHaloActive, 0.925, 0.282, 0.600);
+    } else {
+      gl.uniform3f(uHaloBase, 0.231, 0.510, 0.965);
+      gl.uniform3f(uHaloActive, 0.145, 0.388, 0.922);
+    }
 
     gl.uniform4f(uEyeL, eyeGeo.l.cx, eyeGeo.l.rx, eyeGeo.l.topY, eyeGeo.l.botY);
     gl.uniform4f(uEyeR, eyeGeo.r.cx, eyeGeo.r.rx, eyeGeo.r.topY, eyeGeo.r.botY);
