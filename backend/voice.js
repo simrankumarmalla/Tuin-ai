@@ -1,5 +1,5 @@
 require("./env");
-const { execFile, spawn } = require("child_process");
+const { execFile } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -8,16 +8,23 @@ const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
 
 const FALLBACK_VOICE_ENGINE = "Windows SAPI / Browser Speech Fallback";
-let _activeVoiceEngine =
-  String(process.env.TUIN_TTS_PROVIDER || "sarvam").trim().toLowerCase() === "sarvam" &&
-  String(process.env.SARVAM_API_KEY || "").trim() &&
-  String(process.env.TUIN_VOICE_ID || "").trim()
-    ? "Sarvam AI Cloned Voice"
-    : FALLBACK_VOICE_ENGINE;
+const SARVAM_VOICE_ENGINE = "Sarvam AI Cloned Voice";
+let _lastSarvamFailed = false;
 let _isMuted = false;
 
+function hasValidSarvamConfig() {
+  return (
+    String(process.env.TUIN_TTS_PROVIDER || "sarvam").trim().toLowerCase() === "sarvam" &&
+    Boolean(String(process.env.SARVAM_API_KEY || "").trim()) &&
+    Boolean(String(process.env.TUIN_VOICE_ID || "").trim())
+  );
+}
+
 function getActiveVoiceEngine() {
-  return _isMuted ? "Muted (Text Only)" : _activeVoiceEngine;
+  if (_isMuted) return "Muted (Text Only)";
+  return !_lastSarvamFailed && hasValidSarvamConfig()
+    ? SARVAM_VOICE_ENGINE
+    : FALLBACK_VOICE_ENGINE;
 }
 
 function setMuted(muted) {
@@ -43,8 +50,8 @@ function cleanTextForSpeech(text) {
 
 function fallbackToLocalSpeech(reason) {
   console.warn(`[Voice] Sarvam AI TTS ${reason}; falling back to free local Windows TTS/browser speechSynthesis.`);
-  _activeVoiceEngine = FALLBACK_VOICE_ENGINE;
-  return { buffer: null, mime: null, engine: _activeVoiceEngine };
+  _lastSarvamFailed = true;
+  return { buffer: null, mime: null, engine: FALLBACK_VOICE_ENGINE };
 }
 
 function decodeSarvamAudio(payload) {
@@ -84,7 +91,7 @@ function decodeSarvamAudio(payload) {
 
 async function synthesizeSpeech(text) {
   const clean = cleanTextForSpeech(text);
-  if (!clean) return { buffer: null, mime: null, engine: _activeVoiceEngine };
+  if (!clean) return { buffer: null, mime: null, engine: getActiveVoiceEngine() };
 
   const provider = String(process.env.TUIN_TTS_PROVIDER || "sarvam").trim().toLowerCase();
   if (provider !== "sarvam") {
@@ -117,8 +124,8 @@ async function synthesizeSpeech(text) {
     }
     const payload = await res.json();
     const audio = decodeSarvamAudio(payload);
-    _activeVoiceEngine = "Sarvam AI Cloned Voice";
-    return { ...audio, engine: _activeVoiceEngine };
+    _lastSarvamFailed = false;
+    return { ...audio, engine: SARVAM_VOICE_ENGINE };
   } catch (err) {
     const reason = err.name === "TimeoutError" || err.name === "AbortError"
       ? "request timed out"
