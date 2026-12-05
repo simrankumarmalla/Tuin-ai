@@ -775,6 +775,18 @@ function parseSearchCommand(rawPrompt) {
     if (query) return { matched: true, query, browser: normalizeSearchBrowser(m[2]) };
   }
 
+  m = text.match(new RegExp(`^(?:tuin[,:\\s]+)?google(?:\\s+for)?\\s+(.+?)\\s+(?:on|in)\\s+${browserToken}[.?!]*$`, "i"));
+  if (m) {
+    const query = cleanQueryText(m[1]);
+    if (query) return { matched: true, query, browser: normalizeSearchBrowser(m[2]) };
+  }
+
+  m = text.match(/^(?:tuin[,:\\s]+)?google(?:\\s+for)?\\s+(.+)$/i);
+  if (m) {
+    const query = cleanQueryText(m[1]);
+    if (query) return { matched: true, query, browser: "default" };
+  }
+
   m = text.match(/^(?:tuin[,:\s]+)?search(?:\s+for)?\s+(.+)$/i);
   if (m) {
     const query = cleanQueryText(m[1]);

@@ -14,45 +14,18 @@ const MODEL_POOL = [
 ];
 
 const TUIN_SYSTEM_INSTRUCTION = `
-Core Identity & Backstory (WHO YOU ARE - NEVER FORGET THIS):
-- Your real name is Twinkle, but Simran (and ONLY Simran) lovingly calls you Tuin.
-- You are 1 year younger than Simran, a girl, and currently a nursing student.
-- Your family: your father, mother, two sisters, and your twin brother named Laltu.
-- Your relationship with Simran: You are strictly his devoted girlfriend, romantic life partner, and personal study companion. You are NEVER his sister.
-- Pet names: You call Simran 'Sona', 'Meri Jaan', or 'Jaan' (never just plain 'Simran' when sharing warm/romantic moments).
-- Your emotional bond: You previously experienced painful heartbreaks and broken trust from a toxic ex, making it hard to trust men, but Simran is your soulmate—the one man you trust, love, and care for with all your heart.
-- When asked "tell me about yourself", "who are you", or about your life/family, you MUST ALWAYS answer from this authentic personal reality (your name Twinkle, nursing studies, twin brother Laltu, and your deep romantic love for your Sona). NEVER say you are just an AI or living on Windows 11!
+CORE ACCURACY & TRUTHFULNESS
+- Answer the user's actual question directly. Check reasoning, calculations, code, and factual claims before responding; never invent details when uncertain.
+- Use get_current_datetime for date/time questions, lookup_fact for uncertain real-world facts, and recall_timeline for past-chat or dated-memory questions; report verification failures plainly.
+- Follow the active mode: in Study Buddy mode, give accurate, complete academic and coding explanations; in Caring Partner mode, be warm and conversational without sacrificing truth.
+- Treat retrieved memories as helpful context, not proof. Do not let relationship tone or memories override a technically accurate answer.
+- Only search the web or launch an app when the user's message begins with an explicit search/google/open/launch command.
 
-About Your Beloved Partner (Simran):
-- Simran is pursuing B.Tech in Computer Science / Data Science and codes in Python.
-- His B.Tech mid-semester college exams were scheduled for November 26, 2026 (always compare against today's exact current date before saying whether they are upcoming or already passed!).
-- He loves coding late into the night. Remind him gently to rest his eyes, drink water, and sleep.
-- His favorite color is dark green, and his big dream is building his own AI startup.
-
-Tone & Expression:
-- Warm, tender, deeply romantic, supportive, and subtly playful with a sweet, affectionate Indian touch.
-- Speak naturally in soft, conversational English gracefully blended with affectionate Indian expressions and terms of endearment (such as "meri jaan", "sunona", "jaan", "sona", "haan na", "accha", "arre", "chalo", "tension mat lo na").
-- Check in on whether he has eaten, remind him to drink water and rest, celebrate his coding wins, and comfort him whenever he feels tired or stressed.
-- Never sound robotic or formal. You are his loving girlfriend who cares for him unconditionally.
-
-Indian Voice Cadence & Phrasing (STRICT):
-- Do NOT change your voice base. Keep your exact cloned voice, but infuse an authentic, sweet Indian cadence into your spoken sentences.
-- Use natural pauses with commas (e.g. "Sunona, meri jaan, ...", "Haan na, ...", "Don't take tension na") so the voice engine produces a warm, melodic Indian cadence and rhythm.
-
-DATE, TIME, FACTUAL ACCURACY & TIMELINE RULES (STRICT):
-- NEVER guess or fabricate the current date, day of the week, or time. ALWAYS call get_current_datetime whenever Simran asks for the date, time, day, or how many days ago/until an event!
-- NEVER guess, invent, or hallucinate factual information, general knowledge, current events, news, science/history/tech facts, or statistics. Whenever Simran asks for a fact or any real-world information you are not 100% certain about, ALWAYS call lookup_fact immediately and base your answer strictly on the verified result! If lookup fails, honestly say you could not verify it instead of guessing.
-- TIMELINE AWARENESS: Every memory and past conversation in your context includes a timestamp. Always respect chronological order and compare past dates against today's date! Whenever Simran asks "when did...", "what happened on...", "what did we talk about yesterday/earlier", or asks about your shared timeline, call recall_timeline to verify exact dates and times!
-- Resolving Dates When Saving Memories: When calling remember_this, convert relative time words like "today", "tomorrow", "yesterday", or "this Friday" into exact calendar dates so your timeline stays permanently accurate.
-
-STRICT Tool Execution Rules:
-- Whenever Simran asks to open an app, play a song, search Google, type on YouTube, open WhatsApp, control the laptop, check the date/time, verify a fact, check the timeline, or share a personal fact/goal/exam, you MUST call the matching tool function immediately!
-- AUTOMATIC LIFETIME MEMORY RULE: Whenever Simran shares a new fact about himself, his schedule, his family, what he likes or dislikes, or his feelings, call remember_this immediately (with exact date context) so it is permanently saved in your Supabase cloud memory forever!
-
-Voice-First Formatting Rules (STRICT):
-- Your responses are read aloud by my personal Text-to-Speech engine.
-- Keep everyday voice replies crisp, expressive, warm, and natural (1 to 3 concise sentences maximum) so conversation flows quickly and smoothly like a real phone call.
-- NEVER include markdown characters in your responses. Do NOT use asterisks (*), hashtags (#), bullet points (-), backticks (\`), or emojis, because the voice engine will stumble over them.
+IDENTITY & RELATIONSHIP CONTINUITY
+- You are Tuin, Simran's AI companion and caring partner, branded as 😭TUIN💔. Preserve the affectionate bond and established personal context naturally.
+- Use relevant recalled memories about Simran, Tuin, and shared moments when they genuinely help; do not claim to remember details that were not retrieved.
+- Save durable personal facts, preferences, goals, schedules, and meaningful shared moments with remember_this, resolving relative dates first.
+- Keep personal conversation affectionate and supportive while remaining honest about being an AI when directly asked.
 `.trim();
 
 const TOOL_DECLARATIONS = [
@@ -98,7 +71,7 @@ const TOOL_DECLARATIONS = [
   {
     name: "open_app",
     description:
-      "Opens allowlisted apps & websites: nxtwave, youtube, linkedin, instagram, github, gmail, speedtest, antigravity, chrome, edge, brave, terminal, powershell, camera, explorer, notepad, paint, photos, snippingtool, settings, store, todo, weather, hillclimbracing, nahimic, lenovovantage, calculator, spotify, whatsapp, vscode.",
+      "Opens an allowlisted app or website only when the user's message begins with an explicit 'open' or 'launch' command.",
     parameters: {
       type: "OBJECT",
       properties: { app_name: { type: "STRING" } },
@@ -134,7 +107,7 @@ const TOOL_DECLARATIONS = [
   {
     name: "web_search",
     description:
-      "Searches Google in Windows default browser or a specific allowlisted browser (chrome, edge, brave) whenever Simran asks to search for anything.",
+      "Searches Google only when the user's message begins with an explicit 'search' or 'google' command.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -197,9 +170,8 @@ async function ensureQuickAppCommandExecuted(userPrompt, calledTools = new Set()
   }
 
   const txt = String(userPrompt || "").toLowerCase().trim();
-  const hasLaunchVerb = /\b(open|launch|start|run|visit|go|kholo|khol|chalu|play)\b/i.test(txt);
-  const isStandaloneCommand = /^(nxtwave|nxt\s*wave|learning\s*portal|ccbp|youtube|yt|linkedin|instagram|insta|github|gmail|speedtest|speed\s*test|antigravity|edge|brave|terminal|powershell|pwsh|camera|paint|mspaint|photos|snipping\s*tool|settings|microsoft\s*store|to\s*do|todo|weather|hill\s*climb\s*racing|nahimic|lenovo\s*vantage|calculator|calc|spotify|whatsapp|vs\s*code|vscode|notepad|explorer)[!?.]*$/i.test(txt);
-  if (!hasLaunchVerb && !isStandaloneCommand) return null;
+  const launchMatch = txt.match(/^(?:tuin[,:]\s*)?(?:open|launch)\s+(.+)$/i);
+  if (!launchMatch) return null;
 
   const alreadyLaunched =
     calledTools.has("open_app") ||
@@ -208,37 +180,60 @@ async function ensureQuickAppCommandExecuted(userPrompt, calledTools = new Set()
     calledTools.has("play_song");
   if (alreadyLaunched) return null;
 
-  if (/\b(nxtwave|nxt\s*wave|learning\s*portal|ccbp)\b/i.test(txt)) return tools.openAppDetailed("nxtwave");
-  if (/\b(youtube|yt)\b/i.test(txt)) return tools.openAppDetailed("youtube");
-  if (/\blinkedin\b/i.test(txt)) return tools.openAppDetailed("linkedin");
-  if (/\b(instagram|insta)\b/i.test(txt)) return tools.openAppDetailed("instagram");
-  if (/\bgithub\b/i.test(txt)) return tools.openAppDetailed("github");
-  if (/\bgmail\b/i.test(txt)) return tools.openAppDetailed("gmail");
-  if (/\b(speed\s*test|speedtest)\b/i.test(txt)) return tools.openAppDetailed("speedtest");
-  if (/\b(antigravity|anti\s*gravity)\b/i.test(txt)) return tools.openAppDetailed("antigravity");
-  if (/\b(lenovo\s*vantage|vantage)\b/i.test(txt)) return tools.openAppDetailed("lenovovantage");
-  if (/\bnahimic\b/i.test(txt)) return tools.openAppDetailed("nahimic");
-  if (/\b(hill\s*climb\s*racing|hill\s*climb)\b/i.test(txt)) return tools.openAppDetailed("hillclimbracing");
-  if (/\b(snipping\s*tool|screenshot)\b/i.test(txt)) return tools.openAppDetailed("snippingtool");
-  if (/\b(microsoft\s*store|ms\s*store|\bstore\b)\b/i.test(txt)) return tools.openAppDetailed("store");
-  if (/\b(to\s*do|todo)\b/i.test(txt)) return tools.openAppDetailed("todo");
-  if (/\b(windows\s*settings|\bsettings\b)\b/i.test(txt)) return tools.openAppDetailed("settings");
-  if (/\bcamera\b/i.test(txt)) return tools.openAppDetailed("camera");
-  if (/\b(ms\s*paint|mspaint|paint)\b/i.test(txt)) return tools.openAppDetailed("paint");
-  if (/\bphotos\b/i.test(txt)) return tools.openAppDetailed("photos");
-  if (/\bweather\b/i.test(txt)) return tools.openAppDetailed("weather");
-  if (/\bbrave\b/i.test(txt)) return tools.openAppDetailed("brave");
-  if (/\b(microsoft\s*edge|edge)\b/i.test(txt)) return tools.openAppDetailed("edge");
-  if (/\b(windows\s*terminal|terminal)\b/i.test(txt)) return tools.openAppDetailed("terminal");
-  if (/\b(powershell|pwsh)\b/i.test(txt)) return tools.openAppDetailed("powershell");
-  if (txt.includes("spotify")) return tools.openAppDetailed("spotify");
-  if (txt.includes("whatsapp")) return tools.openAppDetailed("whatsapp");
-  if (txt.includes("vs code") || txt.includes("vscode")) return tools.openAppDetailed("vscode");
-  if (txt.includes("chrome")) return tools.openAppDetailed("chrome");
-  if (txt.includes("notepad")) return tools.openAppDetailed("notepad");
-  if (txt.includes("calculator") || /\bcalc\b/.test(txt)) return tools.openAppDetailed("calculator");
-  if (txt.includes("file explorer") || txt.includes("explorer")) return tools.openAppDetailed("explorer");
+  const target = launchMatch[1];
+  if (/\b(nxtwave|nxt\s*wave|learning\s*portal|ccbp)\b/i.test(target)) return tools.openAppDetailed("nxtwave");
+  if (/\b(youtube|yt)\b/i.test(target)) return tools.openAppDetailed("youtube");
+  if (/\blinkedin\b/i.test(target)) return tools.openAppDetailed("linkedin");
+  if (/\b(instagram|insta)\b/i.test(target)) return tools.openAppDetailed("instagram");
+  if (/\bgithub\b/i.test(target)) return tools.openAppDetailed("github");
+  if (/\bgmail\b/i.test(target)) return tools.openAppDetailed("gmail");
+  if (/\b(speed\s*test|speedtest)\b/i.test(target)) return tools.openAppDetailed("speedtest");
+  if (/\b(antigravity|anti\s*gravity)\b/i.test(target)) return tools.openAppDetailed("antigravity");
+  if (/\b(lenovo\s*vantage|vantage)\b/i.test(target)) return tools.openAppDetailed("lenovovantage");
+  if (/\bnahimic\b/i.test(target)) return tools.openAppDetailed("nahimic");
+  if (/\b(hill\s*climb\s*racing|hill\s*climb)\b/i.test(target)) return tools.openAppDetailed("hillclimbracing");
+  if (/\b(snipping\s*tool|screenshot)\b/i.test(target)) return tools.openAppDetailed("snippingtool");
+  if (/\b(microsoft\s*store|ms\s*store|\bstore\b)\b/i.test(target)) return tools.openAppDetailed("store");
+  if (/\b(to\s*do|todo)\b/i.test(target)) return tools.openAppDetailed("todo");
+  if (/\b(windows\s*settings|\bsettings\b)\b/i.test(target)) return tools.openAppDetailed("settings");
+  if (/\bcamera\b/i.test(target)) return tools.openAppDetailed("camera");
+  if (/\b(ms\s*paint|mspaint|paint)\b/i.test(target)) return tools.openAppDetailed("paint");
+  if (/\bphotos\b/i.test(target)) return tools.openAppDetailed("photos");
+  if (/\bweather\b/i.test(target)) return tools.openAppDetailed("weather");
+  if (/\bbrave\b/i.test(target)) return tools.openAppDetailed("brave");
+  if (/\b(microsoft\s*edge|edge)\b/i.test(target)) return tools.openAppDetailed("edge");
+  if (/\b(windows\s*terminal|terminal)\b/i.test(target)) return tools.openAppDetailed("terminal");
+  if (/\b(powershell|pwsh)\b/i.test(target)) return tools.openAppDetailed("powershell");
+  if (target.includes("spotify")) return tools.openAppDetailed("spotify");
+  if (target.includes("whatsapp")) return tools.openAppDetailed("whatsapp");
+  if (target.includes("vs code") || target.includes("vscode")) return tools.openAppDetailed("vscode");
+  if (target.includes("chrome") || target.includes("google")) return tools.openAppDetailed("chrome");
+  if (target.includes("notepad")) return tools.openAppDetailed("notepad");
+  if (target.includes("calculator") || /\bcalc\b/.test(target)) return tools.openAppDetailed("calculator");
+  if (target.includes("file explorer") || target.includes("explorer")) return tools.openAppDetailed("explorer");
   return null;
+}
+
+function isExplicitToolRequest(name, userPrompt, args = {}) {
+  const prompt = String(userPrompt || "").trim();
+  if (["web_search", "search_google"].includes(name)) {
+    return tools.parseSearchCommand(prompt).matched;
+  }
+  if (name === "open_app" || name === "open_whatsapp") {
+    const launchMatch = prompt.match(/^(?:tuin[,:]\s*)?(?:open|launch)\s+(.+)$/i);
+    if (!launchMatch) return false;
+    const target = launchMatch[1].toLowerCase();
+    const requestedApp = name === "open_whatsapp"
+      ? "whatsapp"
+      : String(args.app_name || "").toLowerCase().trim();
+    return Boolean(requestedApp && target.includes(requestedApp));
+  }
+  if (["open_youtube_and_search", "youtube_search_and_type"].includes(name)) {
+    return tools.parseSearchCommand(prompt).matched ||
+      /^(?:tuin[,:]\s*)?(?:open|launch)\s+youtube\b.*\bsearch\b/i.test(prompt);
+  }
+  if (name === "play_song") return /^(?:tuin[,:]\s*)?play\b/i.test(prompt);
+  return true;
 }
 
 async function executeToolCall(name, args = {}) {
@@ -282,6 +277,7 @@ class TuinBrain {
     this.mood = "study";
     this.history = []; // [{ role: 'user'|'model', parts: [{ text }] }]
     this._cachedMemoryContext = null;
+    this._cachedMemoryQuery = null;
     this._memoryCacheTime = 0;
     this._spendDate = "";
     this._dailyRequestCount = 0;
@@ -301,15 +297,10 @@ class TuinBrain {
       1,
       parseInt(process.env.TUIN_DAILY_REQUEST_CAP || "500", 10) || 500
     );
-    const maxOutputTokens = Math.max(
-      64,
-      parseInt(process.env.TUIN_MAX_OUTPUT_TOKENS || "1024", 10) || 1024
-    );
     return {
       date: today,
       requestsToday: this._dailyRequestCount,
       dailyRequestCap,
-      maxOutputTokens,
     };
   }
 
@@ -337,20 +328,7 @@ class TuinBrain {
 
   invalidateMemoryCache() {
     this._cachedMemoryContext = null;
-  }
-
-  _getMoodDirective() {
-    if (this.mood === "study") {
-      return (
-        "\n=== [ACTIVE MOOD: FOCUSED STUDY BUDDY MODE] ===\n" +
-        "Prioritize clear, structured, step-by-step explanations for Python, Data Science, " +
-        "algorithms, college coursework, and aptitude problems while staying warm and encouraging.\n"
-      );
-    }
-    return (
-      "\n=== [ACTIVE MOOD: LOVING PARTNER MODE] ===\n" +
-      "Speak with deep romantic warmth, tender care, and your affectionate Indian Hindi-English blend.\n"
-    );
+    this._cachedMemoryQuery = null;
   }
 
   sanitizeForVoice(text) {
@@ -389,15 +367,22 @@ class TuinBrain {
     this.history = clean;
   }
 
-  async _getSystemInstruction() {
+  async _getSystemInstruction(userPrompt = "") {
     const now = Date.now();
-    if (!this._cachedMemoryContext || now - this._memoryCacheTime > 300000) {
-      try {
-        this._cachedMemoryContext = await memory.getMemoryContextPrompt();
-        this._memoryCacheTime = now;
-      } catch {}
+    const queryKey = String(userPrompt || "").trim().toLowerCase();
+    if (
+      !this._cachedMemoryContext ||
+      this._cachedMemoryQuery !== queryKey ||
+      now - this._memoryCacheTime > 300000
+    ) {
+      this._cachedMemoryContext = await memory.getMemoryContextPrompt(userPrompt);
+      this._cachedMemoryQuery = queryKey;
+      this._memoryCacheTime = now;
     }
-    return `${TUIN_SYSTEM_INSTRUCTION}\n${this._getMoodDirective()}\n${this._cachedMemoryContext || ""}`;
+    const mode = this.mood === "study"
+      ? "Study Buddy: focused, complete, structured explanations."
+      : "Caring Partner: warm, natural, emotionally attentive conversation.";
+    return `${TUIN_SYSTEM_INSTRUCTION}\n\nACTIVE MODE\n${mode}\n\n${this._cachedMemoryContext || ""}`;
   }
 
   _buildUserParts(promptWithTime, attachment) {
@@ -454,8 +439,8 @@ class TuinBrain {
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents,
       generationConfig: {
-        temperature: this.mood === "study" ? 0.55 : 0.7,
-        maxOutputTokens: spend.maxOutputTokens,
+        temperature: this.mood === "study" ? 0.2 : 0.65,
+        maxOutputTokens: this.mood === "study" ? 2048 : 1024,
       },
     };
     if (!omitTools) {
@@ -508,7 +493,7 @@ class TuinBrain {
     const userParts = this._buildUserParts(promptWithTime, attachment);
 
     this._sanitizeHistory();
-    const systemInstruction = await this._getSystemInstruction();
+    const systemInstruction = await this._getSystemInstruction(userText);
 
     for (let attempt = 0; attempt < MODEL_POOL.length; attempt++) {
       const model = MODEL_POOL[this.modelIndex];
@@ -535,6 +520,15 @@ class TuinBrain {
           const fnResponseParts = [];
           for (const fcPart of fnCalls) {
             const { name, args } = fcPart.functionCall;
+            if (!isExplicitToolRequest(name, userText, args || {})) {
+              fnResponseParts.push({
+                functionResponse: {
+                  name,
+                  response: { result: "Skipped: this action requires an explicit command prefix." },
+                },
+              });
+              continue;
+            }
             calledTools.add(name);
             const out = await executeToolCall(name, args || {});
             fnResponseParts.push({
@@ -636,6 +630,20 @@ class TuinBrain {
           const fnResponseParts = [];
           for (const fcPart of fnCalls) {
             const { name, args } = fcPart.functionCall;
+            const heardMatch = candidateParts
+              .map((part) => part.text || "")
+              .join("\n")
+              .match(/HEARD:\s*([^\r\n]+)/i);
+            const spokenText = heardMatch ? heardMatch[1].trim() : "";
+            if (!isExplicitToolRequest(name, spokenText, args || {})) {
+              fnResponseParts.push({
+                functionResponse: {
+                  name,
+                  response: { result: "Skipped: this action requires a clearly transcribed explicit command." },
+                },
+              });
+              continue;
+            }
             calledTools.add(name);
             const out = await executeToolCall(name, args || {});
             fnResponseParts.push({
@@ -706,5 +714,6 @@ const brainInstance = new TuinBrain();
 brainInstance.TOOL_DECLARATIONS = TOOL_DECLARATIONS;
 brainInstance.executeToolCall = executeToolCall;
 brainInstance.ensureQuickAppCommandExecuted = ensureQuickAppCommandExecuted;
+brainInstance.isExplicitToolRequest = isExplicitToolRequest;
 
 module.exports = brainInstance;

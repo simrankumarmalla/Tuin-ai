@@ -488,6 +488,50 @@ async function handleRequest(req, res) {
       }
     }
 
+    if (pathname === "/api/auth/otp/request" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const result = await auth.requestPasswordResetOtp(body.channel);
+        if (!result.ok) {
+          const status = result.lockedOut || result.cooldownActive ? 429 : 400;
+          const headers = result.retryAfterSeconds
+            ? { "Retry-After": String(result.retryAfterSeconds) }
+            : {};
+          return sendJson(res, status, result, headers);
+        }
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (pathname === "/api/auth/otp/verify" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const result = auth.verifyOtpAndResetPassword({
+          code: body.code,
+          newPassword: body.newPassword,
+        });
+        if (!result.ok) {
+          const status = result.lockedOut ? 429 : 401;
+          const headers = result.retryAfterSeconds
+            ? { "Retry-After": String(result.retryAfterSeconds) }
+            : {};
+          return sendJson(res, status, result, headers);
+        }
+        revokeAllSessions();
+        const token = issueSessionToken();
+        return sendJson(res, 200, {
+          ok: true,
+          token,
+          recoveryCode: result.recoveryCode,
+          status: result.status,
+        });
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
+    }
+
     if (pathname === "/api/auth/face-login" && req.method === "POST") {
       try {
         const body = await readJsonBody(req);

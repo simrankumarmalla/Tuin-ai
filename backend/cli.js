@@ -304,7 +304,7 @@ async function runRecoveryWaysSetup() {
 
 async function runForgotPasswordFlow() {
   const status = auth.getAuthStatus();
-  console.log("\n--- Tuin Password Recovery (Security Question / Recovery Code) ---");
+  console.log("\n--- Tuin Password Recovery (Recovery Code / Security Question / 6-Digit OTP) ---");
   if (status.lockedOut) {
     console.log(`[!] Locked for ${status.retryAfterSeconds}s due to repeated failures.\n`);
     return false;
@@ -312,20 +312,33 @@ async function runForgotPasswordFlow() {
 
   let recoveryCode = "";
   let securityAnswer = "";
+  let otpCode = "";
 
   if (status.hasSecurityQuestion) {
     console.log("Choose a recovery way:");
     console.log("  1 — 8-Character Recovery Code");
     console.log(`  2 — Security Question ("${status.securityQuestion}")`);
-    const method = (await promptInput("Select [1/2]: ", { mask: false })).trim();
+    console.log("  3 — Email/SMS 6-Digit OTP");
+    const method = (await promptInput("Select [1/2/3]: ", { mask: false })).trim();
     if (method === "2") {
       securityAnswer = await promptInput("Security Answer: ", { mask: true });
+    } else if (method === "3") {
+      otpCode = await requestCliRecoveryOtp(status);
+      if (!otpCode) return false;
     } else {
       recoveryCode = await promptInput("8-Character Recovery Code: ", { mask: false });
     }
   } else {
-    console.log("Note: No Security Question is configured yet. Using 8-Character Recovery Code.");
-    recoveryCode = await promptInput("8-Character Recovery Code: ", { mask: false });
+    console.log("Choose a recovery way:");
+    console.log("  1 — 8-Character Recovery Code");
+    console.log("  2 — Email/SMS 6-Digit OTP");
+    const method = (await promptInput("Select [1/2]: ", { mask: false })).trim();
+    if (method === "2") {
+      otpCode = await requestCliRecoveryOtp(status);
+      if (!otpCode) return false;
+    } else {
+      recoveryCode = await promptInput("8-Character Recovery Code: ", { mask: false });
+    }
   }
 
   const newPwd = await promptInput("New Password (>= 8 chars): ", { mask: true });
@@ -335,7 +348,9 @@ async function runForgotPasswordFlow() {
     return false;
   }
 
-  const res = auth.recoverWithProof({ recoveryCode, securityAnswer, newPassword: newPwd });
+  const res = otpCode
+    ? auth.verifyOtpAndResetPassword({ code: otpCode, newPassword: newPwd })
+    : auth.recoverWithProof({ recoveryCode, securityAnswer, newPassword: newPwd });
   if (!res.ok) {
     console.log(`[!] ${res.error}\n`);
     return false;
@@ -345,6 +360,41 @@ async function runForgotPasswordFlow() {
   console.log(`  NEW ONE-TIME 8-CHAR RECOVERY CODE: ${res.recoveryCode}`);
   console.log("  Please save your new recovery code safely.\n");
   return true;
+}
+
+async function requestCliRecoveryOtp(status) {
+  const contacts = auth.getRecoveryContacts();
+  const available = [];
+  if (status.hasRecoveryEmail && contacts.otpDelivery.emailConfigured) {
+    available.push({ channel: "email", label: `Email (${contacts.maskedEmail})` });
+  }
+  if (status.hasRecoveryPhone && contacts.otpDelivery.phoneConfigured) {
+    available.push({ channel: "phone", label: `SMS (${contacts.maskedPhone})` });
+  }
+  if (!available.length) {
+    console.log("[!] Configure a recovery email or phone and its delivery service before using OTP recovery.");
+    return "";
+  }
+
+  let channel = available[0].channel;
+  if (available.length > 1) {
+    console.log("Choose where to send the code:");
+    available.forEach((option, index) => console.log(`  ${index + 1} — ${option.label}`));
+    const choice = (await promptInput("Select delivery [1/2]: ", { mask: false })).trim();
+    channel = available[Number(choice) - 1]?.channel || "";
+    if (!channel) {
+      console.log("[!] Choose a valid recovery delivery option.");
+      return "";
+    }
+  }
+
+  const request = await auth.requestPasswordResetOtp(channel);
+  if (!request.ok) {
+    console.log(`[!] ${request.error}`);
+    return "";
+  }
+  console.log(`[SUCCESS] A 6-digit code was sent to ${request.maskedTarget}.`);
+  return (await promptInput("6-Digit Verification Code: ", { mask: false })).trim();
 }
 
 function findLocalBrowserExe() {

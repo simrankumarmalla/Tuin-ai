@@ -8,6 +8,113 @@ const VALID_CATEGORIES = new Set([
   "preferences",
 ]);
 
+const SYNTHETIC_TEST_MARKER = "__TUIN_TEST_NOISE__";
+const SIMILARITY_THRESHOLD = 0.76;
+const MAX_INJECTED_MEMORIES = 5;
+const MAX_CONTEXT_TURNS = 8;
+const MEMORY_STOP_WORDS = new Set([
+  "a", "an", "and", "are", "as", "at", "be", "but", "by", "did", "do", "does",
+  "for", "from", "had", "has", "have", "how", "i", "in", "is", "it", "me", "my",
+  "of", "on", "or", "our", "please", "tell", "that", "the", "their", "them",
+  "there", "they", "this", "to", "was", "we", "what", "when", "where", "which",
+  "who", "why", "with", "you", "your",
+]);
+
+function cleanSyntheticTestNoise(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((row) => {
+    if (!row || typeof row !== "object") return false;
+    return ![row.content, row.memory_key, row.category]
+      .some((value) => String(value || "").includes(SYNTHETIC_TEST_MARKER));
+  });
+}
+
+function tokenVector(text) {
+  const vector = new Map();
+  const tokens = String(text || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  for (const token of tokens) {
+    if (token.length < 2 || MEMORY_STOP_WORDS.has(token)) continue;
+    vector.set(token, (vector.get(token) || 0) + 1);
+  }
+  return vector;
+}
+
+function cosineSimilarity(leftText, rightText) {
+  const left = tokenVector(leftText);
+  const right = tokenVector(rightText);
+  if (left.size === 0 || right.size === 0) return 0;
+  let dot = 0;
+  let leftMagnitude = 0;
+  let rightMagnitude = 0;
+  for (const [token, count] of left) {
+    leftMagnitude += count * count;
+    dot += count * (right.get(token) || 0);
+  }
+  for (const count of right.values()) rightMagnitude += count * count;
+  return dot / Math.sqrt(leftMagnitude * rightMagnitude);
+}
+
+function selectRelevantMemories(rows, query, limit = MAX_INJECTED_MEMORIES) {
+  const cleanRows = cleanSyntheticTestNoise(rows);
+  const cleanQuery = String(query || "").trim();
+  if (!cleanQuery) {
+    return cleanRows
+      .sort((a, b) => Number(b.importance || 0) - Number(a.importance || 0))
+      .slice(0, Math.min(MAX_INJECTED_MEMORIES, limit));
+  }
+  return cleanRows
+    .map((row) => ({
+      row,
+      similarity: cosineSimilarity(
+        cleanQuery,
+        `${row.memory_key || ""} ${row.content || ""}`
+      ),
+    }))
+    .filter(({ similarity }) => similarity >= SIMILARITY_THRESHOLD)
+    .sort((a, b) =>
+      b.similarity - a.similarity ||
+      Number(b.row.importance || 0) - Number(a.row.importance || 0) ||
+      String(b.row.created_at || "").localeCompare(String(a.row.created_at || ""))
+    )
+    .slice(0, Math.min(MAX_INJECTED_MEMORIES, limit))
+    .map(({ row }) => row);
+}
+
+function isCleanConversation(row) {
+  const content = String(row && row.content || "").trim();
+  if (!content || content.includes(SYNTHETIC_TEST_MARKER)) return false;
+  if (/^\[TOOL(?:\s+(?:EXECUTED|ERROR))?\]/i.test(content)) return false;
+  try {
+    const parsed = JSON.parse(content);
+    if (parsed && typeof parsed === "object" &&
+        ("functionCall" in parsed || "functionResponse" in parsed || "toolExecution" in parsed)) {
+      return false;
+    }
+  } catch {}
+  return true;
+}
+
+function getLastCleanConversationTurns(rows, limit = MAX_CONTEXT_TURNS) {
+  const cleanRows = cleanSyntheticTestNoise(rows)
+    .filter((row) =>
+      isCleanConversation(row) &&
+      ["user", "human", "assistant"].includes(String(row.role || "").toLowerCase())
+    )
+    .slice()
+    .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
+  const turns = [];
+  for (const row of cleanRows) {
+    const role = String(row.role || "").toLowerCase();
+    if (role === "user" || role === "human") {
+      turns.push([row]);
+    } else if (turns.length) {
+      turns[turns.length - 1].push(row);
+    }
+  }
+  const turnLimit = Math.max(0, Math.min(MAX_CONTEXT_TURNS, Number(limit) || MAX_CONTEXT_TURNS));
+  return turnLimit === 0 ? [] : turns.slice(-turnLimit).flat();
+}
+
 class MemoryManager {
   constructor() {
     this.url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
@@ -18,6 +125,8 @@ class MemoryManager {
     this._profileCache = null;
     this._memoriesCache = [];
     this._sessionShortTerm = [];
+    this._memoryContextDataCache = null;
+    this._memoryContextDataCacheTime = 0;
     if (this._connected) {
       this._initPromise = this._ensureProfileExists().catch(() => {});
     } else {
@@ -158,6 +267,7 @@ class MemoryManager {
         created_at: new Date().toISOString(),
       };
       this._memoriesCache.unshift(localItem);
+      this._memoryContextDataCache = null;
       return `[Offline Memory] Jaan, I will remember this locally: '${cleanContent}'.`;
     }
 
@@ -175,6 +285,7 @@ class MemoryManager {
         prefer: "return=representation",
       });
       this._memoriesCache = [];
+      this._memoryContextDataCache = null;
       return `Meri jaan, I have etched this into my memory forever: '${cleanContent}'.`;
     } catch (err) {
       return `Error saving memory to cloud: ${err.message}`;
@@ -190,6 +301,7 @@ class MemoryManager {
       this._memoriesCache = this._memoriesCache.filter(
         (m) => String(m.id) !== String(memoryId)
       );
+      this._memoryContextDataCache = null;
       return true;
     } catch {
       return false;
@@ -421,13 +533,29 @@ class MemoryManager {
     return `Current Local Date & Time: ${new Date().toLocaleString()}\nChronological Timeline (${selected.length} entries):\n${selected.join("\n")}`;
   }
 
-  async getMemoryContextPrompt() {
-    const [profile, memories, recentConvs, recentStudies] = await Promise.all([
-      this.getPartnerProfile(),
-      this.getAllMemories(25),
-      this.getRecentConversations(12),
-      this.getRecentStudySessions(5),
-    ]);
+  async getMemoryContextPrompt(userPrompt = "") {
+    if (
+      !this._memoryContextDataCache ||
+      Date.now() - this._memoryContextDataCacheTime > 300000
+    ) {
+      const [profile, allMemories, conversationRows, recentStudies] = await Promise.all([
+        this.getPartnerProfile(),
+        this.getAllMemories(500),
+        this.getRecentConversations(80),
+        this.getRecentStudySessions(5),
+      ]);
+      this._memoryContextDataCache = {
+        profile,
+        allMemories,
+        conversationRows,
+        recentStudies,
+      };
+      this._memoryContextDataCacheTime = Date.now();
+    }
+    const { profile, allMemories, conversationRows, recentStudies } =
+      this._memoryContextDataCache;
+    const memories = selectRelevantMemories(allMemories, userPrompt);
+    const recentConvs = getLastCleanConversationTurns(conversationRows, MAX_CONTEXT_TURNS);
 
     const userName = profile.user_name || "Simran";
     const partnerName = profile.partner_name || "Tuin";
@@ -445,7 +573,7 @@ class MemoryManager {
     });
 
     const lines = [
-      "\n=== [TUIN'S LIFETIME CLOUD MEMORY, CORE RELATIONSHIP & TIMELINE] ===",
+      "\n=== [TUIN'S RELEVANT MEMORY CONTEXT] ===",
       `- Current Local Date & Time: ${nowLocal}`,
       `- Partner Name: ${partnerName}`,
       `- Beloved User: ${userName} (${userBio})`,
@@ -454,11 +582,8 @@ class MemoryManager {
     ];
 
     if (memories && memories.length > 0) {
-      lines.push("\n=== [DATED LIFETIME MEMORIES (NEVER FORGET THESE OR THEIR DATES)] ===");
-      const sorted = [...memories].sort((a, b) =>
-        String(a.created_at || "").localeCompare(String(b.created_at || ""))
-      );
-      for (const m of sorted) {
+      lines.push("\n=== [RELEVANT SAVED MEMORIES] ===");
+      for (const m of memories) {
         const ts = this.formatLocalTimestamp(m.created_at);
         lines.push(`- [${ts}] [${m.category}] (${m.memory_key}): ${m.content}`);
       }
@@ -487,4 +612,11 @@ class MemoryManager {
   }
 }
 
-module.exports = new MemoryManager();
+const memoryManager = new MemoryManager();
+memoryManager.MemoryManager = MemoryManager;
+memoryManager.cleanSyntheticTestNoise = cleanSyntheticTestNoise;
+memoryManager.cosineSimilarity = cosineSimilarity;
+memoryManager.selectRelevantMemories = selectRelevantMemories;
+memoryManager.getLastCleanConversationTurns = getLastCleanConversationTurns;
+
+module.exports = memoryManager;

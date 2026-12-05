@@ -2625,25 +2625,34 @@
 
   let selectedRecoverMethod = "code";
   function setRecoveryMethod(method = "code") {
-    selectedRecoverMethod = method === "question" ? "question" : "code";
+    selectedRecoverMethod = ["question", "otp"].includes(method) ? method : "code";
     const isCode = selectedRecoverMethod === "code";
+    const isQuestion = selectedRecoverMethod === "question";
+    const isOtp = selectedRecoverMethod === "otp";
     const btnCode = $("btnRecoverMethodCode");
     const btnQ = $("btnRecoverMethodQuestion");
+    const btnOtp = $("btnRecoverMethodOtp");
     const grpCode = $("recoverByCodeGroup");
     const grpQ = $("recoverByQuestionGroup");
+    const grpOtp = $("recoverByOtpGroup");
     if (btnCode) btnCode.classList.toggle("active", isCode);
-    if (btnQ) btnQ.classList.toggle("active", !isCode);
+    if (btnQ) btnQ.classList.toggle("active", isQuestion);
+    if (btnOtp) btnOtp.classList.toggle("active", isOtp);
     if (grpCode) grpCode.classList.toggle("hidden", !isCode);
-    if (grpQ) grpQ.classList.toggle("hidden", isCode);
+    if (grpQ) grpQ.classList.toggle("hidden", !isQuestion);
+    if (grpOtp) grpOtp.classList.toggle("hidden", !isOtp);
     setLockError("");
     if (isCode) {
       lockSubtitle.textContent = "Enter your 8-character Recovery Code to reset your password.";
       $("recoverCodeInput")?.focus();
-    } else {
+    } else if (isQuestion) {
       lockSubtitle.textContent = "Answer your Security Question to reset your password.";
       if (latestAuthStatus.hasSecurityQuestion) {
         $("recoverSecAnsInput")?.focus();
       }
+    } else {
+      lockSubtitle.textContent = "Request a 6-digit code by email or SMS, then enter it to reset your password.";
+      $("recoverOtpInput")?.focus();
     }
   }
 
@@ -2776,11 +2785,18 @@
   async function submitRecoveryReset() {
     setLockError("");
     const useQuestion = selectedRecoverMethod === "question";
+    const useOtp = selectedRecoverMethod === "otp";
     const recoveryCode = useQuestion ? "" : $("recoverCodeInput").value.trim();
     const securityAnswer = useQuestion ? $("recoverSecAnsInput").value : "";
+    const otpCode = useOtp ? $("recoverOtpInput").value.trim() : "";
     const newPassword = $("recoverNewPassInput").value;
     const confirm = $("recoverConfirmPassInput").value;
-    if (useQuestion) {
+    if (useOtp) {
+      if (!/^\d{6}$/.test(otpCode)) {
+        setLockError("Enter the 6-digit verification code.");
+        return;
+      }
+    } else if (useQuestion) {
       if (!latestAuthStatus.hasSecurityQuestion) {
         setLockError("No Security Question configured. Switch to Recovery Code.");
         return;
@@ -2797,10 +2813,12 @@
       setLockError("New passwords do not match.");
       return;
     }
-    const res = await fetch("/api/auth/recover", {
+    const res = await fetch(useOtp ? "/api/auth/otp/verify" : "/api/auth/recover", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recoveryCode, securityAnswer, newPassword }),
+      body: JSON.stringify(useOtp
+        ? { code: otpCode, newPassword }
+        : { recoveryCode, securityAnswer, newPassword }),
     });
     const data = await res.json();
     if (!res.ok || !data.ok) {
@@ -2812,6 +2830,7 @@
     isSessionUnlocked = true;
     $("recoverCodeInput").value = "";
     $("recoverSecAnsInput").value = "";
+    $("recoverOtpInput").value = "";
     $("recoverNewPassInput").value = "";
     $("recoverConfirmPassInput").value = "";
     $("lockCreatedRecoveryCode").textContent = `NEW RECOVERY CODE: ${data.recoveryCode}`;
@@ -2826,11 +2845,33 @@
   $("btnLockBack").addEventListener("click", () => showLockScreen("unlock"));
   $("btnLockSetup").addEventListener("click", submitFirstSetup);
   $("btnLockRecover").addEventListener("click", submitRecoveryReset);
+  if ($("btnRequestRecoverOtp")) {
+    $("btnRequestRecoverOtp").addEventListener("click", async () => {
+      setLockError("");
+      const channel = $("recoverOtpChannel").value;
+      const res = await fetch("/api/auth/otp/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setLockError(data.error || "Could not send a verification code.");
+        return;
+      }
+      $("recoverOtpStatus").textContent =
+        `A 6-digit code was sent to ${data.maskedTarget}. It expires in ${Math.ceil(data.expiresIn / 60)} minutes.`;
+      $("recoverOtpInput").focus();
+    });
+  }
   if ($("btnRecoverMethodCode")) {
     $("btnRecoverMethodCode").addEventListener("click", () => setRecoveryMethod("code"));
   }
   if ($("btnRecoverMethodQuestion")) {
     $("btnRecoverMethodQuestion").addEventListener("click", () => setRecoveryMethod("question"));
+  }
+  if ($("btnRecoverMethodOtp")) {
+    $("btnRecoverMethodOtp").addEventListener("click", () => setRecoveryMethod("otp"));
   }
   $("btnEnterAfterRecovery").addEventListener("click", () => {
     unlockOverlaySmooth();
