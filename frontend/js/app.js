@@ -1059,9 +1059,70 @@
   btnStopSpeaking.addEventListener("click", stopSpeaking);
 
   // -------------------------------------------------------------------------
-  // Header Controls
+  // Header Controls & 4-Second Visible Mood Morph Choreography
   // -------------------------------------------------------------------------
+  let isMoodMorphing = false;
+  let moodMorphTimer = null;
+
+  function launchMoodMorphAnimation(targetMood) {
+    const rootEl = document.documentElement;
+    const curtain = $("moodWaveCurtain");
+    const pill = $("morphProgressPill");
+    const labelEl = $("morphProgressLabel");
+    const barEl = $("morphProgressBar");
+
+    if (moodMorphTimer) {
+      clearTimeout(moodMorphTimer);
+      moodMorphTimer = null;
+    }
+    isMoodMorphing = true;
+    btnMood.disabled = true;
+
+    // 1. Activate @property 4000ms CSS color interpolation on root BEFORE switching mood
+    rootEl.dataset.morphing = "true";
+    void rootEl.offsetWidth;
+    syncThemeAttributes();
+
+    // 2. Expanding radial curtain centered cleanly on the Mood Switcher button
+    if (curtain) {
+      const rect = btnMood.getBoundingClientRect();
+      const cx = Math.round(rect.left + rect.width / 2);
+      const cy = Math.round(rect.top + rect.height / 2);
+      curtain.style.left = `${cx}px`;
+      curtain.style.top = `${cy}px`;
+      curtain.classList.remove("hidden", "is-active", "wave-to-partner", "wave-to-study");
+      curtain.classList.add(targetMood === "partner" ? "wave-to-partner" : "wave-to-study");
+      void curtain.offsetWidth;
+      curtain.classList.add("is-active");
+    }
+
+    // 3. 4-second live transition progress pill
+    if (pill && labelEl && barEl) {
+      pill.dataset.target = targetMood;
+      labelEl.textContent =
+        targetMood === "partner"
+          ? "Morphing to Caring Partner Mode..."
+          : "Morphing to Study Buddy Mode...";
+      pill.classList.remove("hidden", "is-running");
+      void barEl.offsetWidth;
+      pill.classList.add("is-running");
+    }
+
+    moodMorphTimer = setTimeout(() => {
+      moodMorphTimer = null;
+      isMoodMorphing = false;
+      btnMood.disabled = false;
+      delete rootEl.dataset.morphing;
+      if (curtain) curtain.classList.add("hidden");
+      if (pill) {
+        pill.classList.remove("is-running");
+        pill.classList.add("hidden");
+      }
+    }, 4000);
+  }
+
   btnMood.addEventListener("click", async () => {
+    if (isMoodMorphing) return;
     const next = currentMood === "partner" ? "study" : "partner";
     currentMood = next;
     if (currentMood === "study") {
@@ -1075,7 +1136,7 @@
       setTuinStatus("Partner Mode");
       addChatBubble("Tuin", "Back in Partner Mode, meri jaan! Tell me about your day.", true);
     }
-    syncThemeAttributes();
+    launchMoodMorphAnimation(currentMood);
     try {
       const res = await authFetch("/api/mood", {
         method: "POST",
@@ -1692,6 +1753,10 @@
   }
 
   function lockMemorySection(msg = "", { notifyBackend = true } = {}) {
+    if (memUnlockTimer) {
+      clearTimeout(memUnlockTimer);
+      memUnlockTimer = null;
+    }
     stopMemoryFaceScan();
     const prevToken = memorySessionToken;
     memorySessionToken = "";
@@ -1717,17 +1782,37 @@
     syncThemeAttributes();
   }
 
+  let memUnlockTimer = null;
   function applyUnlockedMemoryToken(memToken, statusObj = null) {
+    if (memUnlockTimer) {
+      clearTimeout(memUnlockTimer);
+      memUnlockTimer = null;
+    }
     stopMemoryFaceScan();
     memorySessionToken = memToken;
     if (statusObj) latestAuthStatus = statusObj;
     setMemLockError("");
     const lockCard = $("memoryLockCard");
     const unlockedWrap = $("memoryUnlockedContent");
-    if (lockCard) lockCard.classList.add("hidden");
-    if (unlockedWrap) unlockedWrap.classList.remove("hidden");
-    syncThemeAttributes();
-    refreshMemoriesTab();
+    const rootEl = document.documentElement;
+    if (!lockCard || !unlockedWrap) return;
+
+    rootEl.dataset.unlocking = "true";
+    lockCard.classList.add("is-unlocking");
+    // Immediately transition CSS state to unlocked mood theme while card dissolves over 850ms
+    rootEl.dataset.locked = "false";
+    rootEl.dataset.lockState = "unlocked";
+    rootEl.dataset.theme = currentMood === "partner" ? "partner" : "study";
+
+    memUnlockTimer = setTimeout(() => {
+      memUnlockTimer = null;
+      lockCard.classList.add("hidden");
+      lockCard.classList.remove("is-unlocking");
+      unlockedWrap.classList.remove("hidden");
+      delete rootEl.dataset.unlocking;
+      syncThemeAttributes();
+      refreshMemoriesTab();
+    }, 850);
   }
 
   async function startMemoryFaceScan() {
@@ -2263,9 +2348,7 @@
             latestAuthStatus = data.status || latestAuthStatus;
             isSessionUnlocked = true;
             setTimeout(() => {
-              tuinLockOverlay.classList.add("hidden");
-              syncThemeAttributes();
-              startUnlockedSession();
+              unlockOverlaySmooth();
             }, 350);
             return;
           }
@@ -2615,14 +2698,20 @@
   function syncThemeAttributes() {
     const rootEl = document.documentElement;
     const mood = currentMood === "partner" ? "partner" : "study";
-    const mainLocked = Boolean(tuinLockOverlay && !tuinLockOverlay.classList.contains("hidden"));
+    const mainLocked = Boolean(
+      tuinLockOverlay &&
+        !tuinLockOverlay.classList.contains("hidden") &&
+        !tuinLockOverlay.classList.contains("is-unlocking")
+    );
+    const lockCard = $("memoryLockCard");
     const memLocked = Boolean(
       settingsModal &&
         !settingsModal.classList.contains("hidden") &&
         tabBodyMemories &&
         !tabBodyMemories.classList.contains("hidden") &&
-        $("memoryLockCard") &&
-        !$("memoryLockCard").classList.contains("hidden")
+        lockCard &&
+        !lockCard.classList.contains("hidden") &&
+        !lockCard.classList.contains("is-unlocking")
     );
     const anyLocked = mainLocked || memLocked;
     rootEl.dataset.mood = mood;
@@ -2631,6 +2720,28 @@
     rootEl.dataset.theme = anyLocked ? "crimson" : mood;
   }
   syncThemeAttributes();
+
+  let lockTransitionTimer = null;
+  function unlockOverlaySmooth() {
+    if (lockTransitionTimer) {
+      clearTimeout(lockTransitionTimer);
+      lockTransitionTimer = null;
+    }
+    const rootEl = document.documentElement;
+    rootEl.dataset.unlocking = "true";
+    tuinLockOverlay.classList.remove("is-locking-enter");
+    tuinLockOverlay.classList.add("is-unlocking");
+    syncThemeAttributes();
+    startUnlockedSession();
+
+    lockTransitionTimer = setTimeout(() => {
+      lockTransitionTimer = null;
+      tuinLockOverlay.classList.add("hidden");
+      tuinLockOverlay.classList.remove("is-unlocking");
+      delete rootEl.dataset.unlocking;
+      syncThemeAttributes();
+    }, 850);
+  }
 
   let selectedOtpChannel = "email";
   let otpExpiryInterval = null;
@@ -2784,7 +2895,20 @@
   function showLockScreen(mode = "unlock", infoMsg = "") {
     stopLockFaceScan();
     if (mode !== "recover") stopOtpTimers();
-    tuinLockOverlay.classList.remove("hidden");
+    if (lockTransitionTimer) {
+      clearTimeout(lockTransitionTimer);
+      lockTransitionTimer = null;
+    }
+    const wasHidden = tuinLockOverlay.classList.contains("hidden");
+    tuinLockOverlay.classList.remove("hidden", "is-unlocking");
+    if (wasHidden) {
+      tuinLockOverlay.classList.add("is-locking-enter");
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          tuinLockOverlay.classList.remove("is-locking-enter");
+        });
+      });
+    }
     setLockError(infoMsg || "");
     lockUnlockView.classList.toggle("hidden", mode !== "unlock");
     lockSetupView.classList.toggle("hidden", mode !== "setup");
@@ -2930,9 +3054,7 @@
     authSessionToken = data.token;
     latestAuthStatus = data.status || latestAuthStatus;
     isSessionUnlocked = true;
-    tuinLockOverlay.classList.add("hidden");
-    syncThemeAttributes();
-    startUnlockedSession();
+    unlockOverlaySmooth();
   }
 
   async function submitFirstSetup() {
@@ -3042,9 +3164,7 @@
     });
   }
   $("btnEnterAfterRecovery").addEventListener("click", () => {
-    tuinLockOverlay.classList.add("hidden");
-    syncThemeAttributes();
-    startUnlockedSession();
+    unlockOverlaySmooth();
   });
 
   // -------------------------------------------------------------------------

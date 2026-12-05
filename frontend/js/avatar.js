@@ -456,9 +456,15 @@
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
+  let lastHaloTime = performance.now();
+  const curHaloBase = [0.231, 0.510, 0.965];
+  const curHaloActive = [0.145, 0.388, 0.922];
+
   function renderLoop(now) {
     requestAnimationFrame(renderLoop);
     if (!texReady) return;
+    const haloDt = Math.min(0.1, Math.max(0.001, (now - lastHaloTime) / 1000));
+    lastHaloTime = now;
 
     let lip = { mid: 0, aa: 0, ee: 0, oo: 0, openness: 0, audioLevel: window.tuinAudioLevel || 0 };
     if (window.TuinLipSync) {
@@ -522,16 +528,26 @@
     gl.uniform1f(uActiveGlow, isSpeaking || isThinking ? 1.0 : 0.0);
 
     const ds = document.documentElement.dataset;
-    if (ds.locked === "true") {
-      gl.uniform3f(uHaloBase, 0.937, 0.267, 0.267);
-      gl.uniform3f(uHaloActive, 0.863, 0.149, 0.149);
-    } else if (ds.mood === "partner") {
-      gl.uniform3f(uHaloBase, 0.898, 0.663, 0.612);
-      gl.uniform3f(uHaloActive, 0.925, 0.282, 0.600);
-    } else {
-      gl.uniform3f(uHaloBase, 0.231, 0.510, 0.965);
-      gl.uniform3f(uHaloActive, 0.145, 0.388, 0.922);
+    const isMorphing = ds.morphing === "true";
+    const isUnlocking = ds.unlocking === "true";
+    const haloRate = isMorphing ? 1.15 : isUnlocking ? 4.8 : 10.0;
+    const haloAlpha = Math.min(1, 1 - Math.exp(-haloDt * haloRate));
+    const tgtBase = ds.locked === "true"
+      ? [0.937, 0.267, 0.267]
+      : ds.mood === "partner"
+        ? [0.898, 0.663, 0.612]
+        : [0.231, 0.510, 0.965];
+    const tgtActive = ds.locked === "true"
+      ? [0.863, 0.149, 0.149]
+      : ds.mood === "partner"
+        ? [0.925, 0.282, 0.600]
+        : [0.145, 0.388, 0.922];
+    for (let k = 0; k < 3; k++) {
+      curHaloBase[k] += (tgtBase[k] - curHaloBase[k]) * haloAlpha;
+      curHaloActive[k] += (tgtActive[k] - curHaloActive[k]) * haloAlpha;
     }
+    gl.uniform3f(uHaloBase, curHaloBase[0], curHaloBase[1], curHaloBase[2]);
+    gl.uniform3f(uHaloActive, curHaloActive[0], curHaloActive[1], curHaloActive[2]);
 
     gl.uniform4f(uEyeL, eyeGeo.l.cx, eyeGeo.l.rx, eyeGeo.l.topY, eyeGeo.l.botY);
     gl.uniform4f(uEyeR, eyeGeo.r.cx, eyeGeo.r.rx, eyeGeo.r.topY, eyeGeo.r.botY);

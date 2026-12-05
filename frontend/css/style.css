@@ -15,32 +15,64 @@
   font-display: swap;
 }
 
+/* Registered <color> Custom Properties for Visible 4000ms Frame-by-Frame Morph */
+@property --bg-base { syntax: "<color>"; inherits: true; initial-value: #F8FAFC; }
+@property --bg-surface { syntax: "<color>"; inherits: true; initial-value: #FFFFFF; }
+@property --bg-deep { syntax: "<color>"; inherits: true; initial-value: #F8FAFC; }
+@property --bg-panel { syntax: "<color>"; inherits: true; initial-value: #FFFFFF; }
+@property --bg-card { syntax: "<color>"; inherits: true; initial-value: #FFFFFF; }
+@property --bg-tint { syntax: "<color>"; inherits: true; initial-value: #EFF6FF; }
+@property --bg-input { syntax: "<color>"; inherits: true; initial-value: #FFFFFF; }
+@property --accent-primary { syntax: "<color>"; inherits: true; initial-value: #2563EB; }
+@property --accent-secondary { syntax: "<color>"; inherits: true; initial-value: #1D4ED8; }
+@property --border-color { syntax: "<color>"; inherits: true; initial-value: #BFDBFE; }
+@property --border-focus { syntax: "<color>"; inherits: true; initial-value: #2563EB; }
+@property --border-subtle { syntax: "<color>"; inherits: true; initial-value: #DBEAFE; }
+@property --glass-bg { syntax: "<color>"; inherits: true; initial-value: #EFF6FF; }
+@property --glass-hover { syntax: "<color>"; inherits: true; initial-value: #DBEAFE; }
+@property --text-primary { syntax: "<color>"; inherits: true; initial-value: #0F172A; }
+@property --text-secondary { syntax: "<color>"; inherits: true; initial-value: #334155; }
+@property --text-accent { syntax: "<color>"; inherits: true; initial-value: #1D4ED8; }
+@property --text-muted { syntax: "<color>"; inherits: true; initial-value: #475569; }
+@property --glow-color { syntax: "<color>"; inherits: true; initial-value: rgba(37, 99, 235, 0.28); }
+@property --bubble-tuin-bg { syntax: "<color>"; inherits: true; initial-value: #FFFFFF; }
+@property --bubble-tuin-border { syntax: "<color>"; inherits: true; initial-value: #BFDBFE; }
+@property --bubble-user-bg { syntax: "<color>"; inherits: true; initial-value: #EFF6FF; }
+@property --bubble-user-border { syntax: "<color>"; inherits: true; initial-value: #93C5FD; }
+@property --stage-bg { syntax: "<color>"; inherits: true; initial-value: #0F172A; }
+
 /* =========================================================================
    1. Study Buddy Mode (Default Active Workspace: Cobalt Blue & Crisp White)
    ========================================================================= */
 :root,
 html[data-mood="study"] {
-  --bg-page: linear-gradient(155deg, #FFFFFF 0%, #F8FAFC 55%, #EFF6FF 100%);
+  --bg-base: #F8FAFC;
+  --bg-surface: #FFFFFF;
   --bg-deep: #F8FAFC;
   --bg-panel: #FFFFFF;
   --bg-card: #FFFFFF;
   --bg-tint: #EFF6FF;
   --bg-input: #FFFFFF;
 
-  --border-primary: #BFDBFE;
+  --accent-primary: #2563EB;
+  --accent-secondary: #1D4ED8;
+  --border-color: #BFDBFE;
+  --border-primary: var(--border-color);
   --border-focus: #2563EB;
   --border-subtle: #DBEAFE;
 
   --glass-bg: #EFF6FF;
   --glass-hover: #DBEAFE;
-  --glass-border: #BFDBFE;
+  --glass-border: var(--border-color);
 
-  --accent: #2563EB;
-  --accent-hover: #1D4ED8;
+  --accent: var(--accent-primary);
+  --accent-hover: var(--accent-secondary);
   --accent-soft: rgba(37, 99, 235, 0.12);
-  --accent-glow: rgba(37, 99, 235, 0.28);
+  --glow-color: rgba(37, 99, 235, 0.28);
+  --accent-glow: var(--glow-color);
 
-  --text-main: #0F172A;
+  --text-primary: #0F172A;
+  --text-main: var(--text-primary);
   --text-secondary: #334155;
   --text-accent: #1D4ED8;
   --text-muted: #475569;
@@ -59,33 +91,33 @@ html[data-mood="study"] {
    2. Caring Partner Mode (Dark Pink Velvet & Rose-Gold)
    ========================================================================= */
 html[data-mood="partner"] {
-  --bg-page: radial-gradient(circle at 20% 15%, #2F0F20 0%, #1A0812 64%, #12050C 100%);
+  --bg-base: #1A0812;
+  --bg-surface: #280D1B;
   --bg-deep: #1A0812;
   --bg-panel: #280D1B;
   --bg-card: #280D1B;
   --bg-tint: #351124;
   --bg-input: #1A0812;
 
-  --border-primary: #E5A99C;
+  --accent-primary: #EC4899;
+  --accent-secondary: #DB2777;
+  --border-color: #E5A99C;
   --border-focus: #F4C2B8;
   --border-subtle: rgba(229, 169, 156, 0.32);
 
   --glass-bg: #351124;
   --glass-hover: rgba(236, 72, 153, 0.22);
-  --glass-border: #E5A99C;
 
-  --accent: #EC4899;
-  --accent-hover: #DB2777;
   --accent-soft: rgba(236, 72, 153, 0.24);
-  --accent-glow: rgba(244, 194, 184, 0.4);
+  --glow-color: rgba(244, 194, 184, 0.4);
 
-  --text-main: #FFF1F5;
+  --text-primary: #FFF1F5;
   --text-secondary: #F5C6D6;
   --text-accent: #F4C2B8;
   --text-muted: #F5C6D6;
 
   --bubble-tuin-bg: #280D1B;
-  --bubble-tuin-border: rgba(229, 169, 156, 0.45);
+  --bubble-tuin-border: #E5A99C;
   --bubble-user-bg: #3E1228;
   --bubble-user-border: #E5A99C;
   --backdrop-overlay: rgba(18, 5, 12, 0.78);
@@ -96,13 +128,72 @@ html[data-mood="partner"] {
    3. Security Lock Theme (Crimson Red: Main Lock, Memory Lock, OTP Recovery)
    ========================================================================= */
 html[data-locked="true"] {
-  --bg-page: linear-gradient(155deg, #FFF5F5 0%, #FEE2E2 100%);
-  --border-primary: #FCA5A5;
+  --bg-base: #FFF5F5;
+  --bg-tint: #FEE2E2;
+  --border-color: #FCA5A5;
   --border-focus: #EF4444;
-  --accent: #DC2626;
-  --accent-hover: #B91C1C;
+  --accent-primary: #DC2626;
+  --accent-secondary: #B91C1C;
   --accent-soft: rgba(220, 38, 38, 0.14);
-  --accent-glow: rgba(239, 68, 68, 0.32);
+  --glow-color: rgba(239, 68, 68, 0.32);
+}
+
+/* Smooth 4000ms CSS @property Color Morph when switching Study <-> Partner */
+html[data-morphing="true"] {
+  transition:
+    --bg-base 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bg-surface 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bg-deep 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bg-panel 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bg-card 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bg-tint 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bg-input 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --accent-primary 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --accent-secondary 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --border-color 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --border-focus 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --border-subtle 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --glass-bg 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --glass-hover 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --text-primary 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --text-secondary 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --text-accent 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --text-muted 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --glow-color 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bubble-tuin-bg 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bubble-tuin-border 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bubble-user-bg 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bubble-user-border 4000ms cubic-bezier(0.22, 1, 0.36, 1),
+    --stage-bg 4000ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-morphing="true"] body,
+html[data-morphing="true"] .top-header,
+html[data-morphing="true"] .left-panel,
+html[data-morphing="true"] .right-panel,
+html[data-morphing="true"] .icon-btn,
+html[data-morphing="true"] .pill,
+html[data-morphing="true"] .chat-scroll,
+html[data-morphing="true"] .chat-bubble,
+html[data-morphing="true"] .dual-viz-bar,
+html[data-morphing="true"] .caption-card,
+html[data-morphing="true"] .input-bar,
+html[data-morphing="true"] .msg-input,
+html[data-morphing="true"] .modal-card,
+html[data-morphing="true"] .memory-card {
+  transition: none;
+}
+
+/* Smooth 850ms Unlock Transition on Theme Properties */
+html[data-unlocking="true"] {
+  transition:
+    --bg-base 850ms cubic-bezier(0.16, 1, 0.3, 1),
+    --bg-tint 850ms cubic-bezier(0.16, 1, 0.3, 1),
+    --border-color 850ms cubic-bezier(0.16, 1, 0.3, 1),
+    --border-focus 850ms cubic-bezier(0.16, 1, 0.3, 1),
+    --accent-primary 850ms cubic-bezier(0.16, 1, 0.3, 1),
+    --accent-secondary 850ms cubic-bezier(0.16, 1, 0.3, 1),
+    --glow-color 850ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .lock-overlay,
@@ -128,7 +219,8 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--bg-page);
+  background-color: var(--bg-base);
+  background-image: radial-gradient(circle at 20% 15%, var(--bg-tint) 0%, transparent 65%);
   color: var(--text-main);
   font-size: 15px;
   line-height: 1.5;
@@ -955,7 +1047,11 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
   justify-content: center;
   padding: 18px;
   background: rgba(255, 245, 245, 0.94);
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(16px);
+  opacity: 1;
+  transition:
+    opacity 650ms cubic-bezier(0.16, 1, 0.3, 1),
+    backdrop-filter 650ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .lock-card {
@@ -968,6 +1064,160 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
   text-align: center;
   font-family: var(--font-bubble);
   color: var(--lock-text);
+  transform: scale(1);
+  opacity: 1;
+  transition:
+    transform 650ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 650ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lock-overlay.is-unlocking {
+  opacity: 0;
+  backdrop-filter: blur(0px);
+  pointer-events: none;
+  transition:
+    opacity 850ms cubic-bezier(0.16, 1, 0.3, 1),
+    backdrop-filter 850ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lock-overlay.is-unlocking .lock-card {
+  transform: scale(1.04);
+  opacity: 0;
+  transition:
+    transform 850ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 850ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lock-overlay.is-locking-enter {
+  opacity: 0;
+  backdrop-filter: blur(0px);
+}
+
+.lock-overlay.is-locking-enter .lock-card {
+  transform: scale(0.97);
+  opacity: 0;
+}
+
+.memory-lock-card {
+  background: var(--lock-bg);
+  border: 1.5px solid var(--lock-border);
+  border-radius: 16px;
+  padding: 22px 20px;
+  max-width: 420px;
+  margin: 10px auto;
+  text-align: center;
+  color: var(--lock-text);
+  box-shadow: 0 14px 36px rgba(220, 38, 38, 0.14);
+  transform: scale(1);
+  opacity: 1;
+  transition:
+    transform 850ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 850ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.memory-lock-card.is-unlocking {
+  transform: scale(1.04);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* =========================================================================
+   4-Second Expanding Radial Color-Wave Curtain & Live Progress Pill
+   ========================================================================= */
+.mood-wave-curtain {
+  position: fixed;
+  width: 240vmax;
+  height: 240vmax;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 35;
+  transform: translate(-50%, -50%) scale(0.02);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.mood-wave-curtain.wave-to-partner {
+  background: radial-gradient(circle, rgba(236, 72, 153, 0.44) 0%, rgba(229, 169, 156, 0.32) 38%, rgba(26, 8, 18, 0.62) 72%, transparent 100%);
+}
+
+.mood-wave-curtain.wave-to-study {
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.42) 0%, rgba(191, 219, 254, 0.36) 38%, rgba(248, 250, 252, 0.56) 72%, transparent 100%);
+}
+
+.mood-wave-curtain.is-active {
+  animation: moodWaveSweep 4000ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes moodWaveSweep {
+  0% {
+    transform: translate(-50%, -50%) scale(0.02);
+    opacity: 0.82;
+  }
+  55% {
+    opacity: 0.56;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.morph-progress-pill {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  min-width: 270px;
+  max-width: min(360px, 90vw);
+  background: var(--bg-panel);
+  border: 1.5px solid var(--border-primary);
+  border-radius: 14px;
+  padding: 8px 14px;
+  box-shadow: 0 10px 28px var(--glow-color);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.morph-progress-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-accent);
+  text-align: center;
+}
+
+.morph-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 6px;
+  background: var(--bg-tint);
+  overflow: hidden;
+}
+
+.morph-progress-bar {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.morph-progress-pill[data-target="partner"] .morph-progress-bar {
+  background: linear-gradient(90deg, #2563EB 0%, #EC4899 65%, #E5A99C 100%);
+}
+
+.morph-progress-pill[data-target="study"] .morph-progress-bar {
+  background: linear-gradient(90deg, #EC4899 0%, #E5A99C 35%, #2563EB 100%);
+}
+
+.morph-progress-pill.is-running .morph-progress-bar {
+  animation: morphProgressFill 4000ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes morphProgressFill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 .lock-badge {
@@ -1268,18 +1518,6 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
 @keyframes crimsonRingPulse {
   0%, 100% { box-shadow: 0 0 16px rgba(239, 68, 68, 0.35); transform: scale(1); }
   50% { box-shadow: 0 0 30px rgba(220, 38, 38, 0.72); transform: scale(1.02); }
-}
-
-.memory-lock-card {
-  background: var(--lock-bg);
-  border: 1.5px solid var(--lock-border);
-  border-radius: 16px;
-  padding: 22px 20px;
-  max-width: 420px;
-  margin: 10px auto;
-  text-align: center;
-  color: var(--lock-text);
-  box-shadow: 0 14px 36px rgba(220, 38, 38, 0.14);
 }
 
 .memory-unlocked-wrap {

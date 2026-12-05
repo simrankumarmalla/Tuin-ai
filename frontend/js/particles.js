@@ -75,20 +75,49 @@ if (container) {
   scene.add(points);
 
   const clock = new THREE.Clock();
-  let lastBgHex = 0x0f172a;
+  let lastElapsed = 0;
+  const curBg = new THREE.Color(0x0f172a);
+  const tgtBg = new THREE.Color(0x0f172a);
+  let curC0 = { r: 0.16, g: 0.42, b: 1.0 };
+  let curC1 = { r: 0.56, g: 0.48, b: 0.0 };
 
   function animate() {
     requestAnimationFrame(animate);
+    const time = clock.getElapsedTime();
+    const dt = Math.min(0.1, Math.max(0.001, time - lastElapsed));
+    lastElapsed = time;
+
     const ds = document.documentElement.dataset;
     const isLocked = ds.locked === "true";
     const isPartner = ds.mood === "partner";
-    const targetBgHex = isLocked ? 0x1f070a : isPartner ? 0x1a0812 : 0x0f172a;
-    if (targetBgHex !== lastBgHex) {
-      lastBgHex = targetBgHex;
-      scene.background.setHex(targetBgHex);
-    }
+    const isMorphing = ds.morphing === "true";
+    const isUnlocking = ds.unlocking === "true";
 
-    const time = clock.getElapsedTime();
+    const lerpRate = isMorphing ? 1.15 : isUnlocking ? 4.8 : 9.0;
+    const alpha = Math.min(1, 1 - Math.exp(-dt * lerpRate));
+
+    tgtBg.setHex(isLocked ? 0x1f070a : isPartner ? 0x1a0812 : 0x0f172a);
+    curBg.lerp(tgtBg, alpha);
+    scene.background.copy(curBg);
+
+    const tgt0 = isLocked
+      ? { r: 0.94, g: 0.14, b: 0.16 }
+      : isPartner
+        ? { r: 0.96, g: 0.28, b: 0.58 }
+        : { r: 0.16, g: 0.42, b: 1.0 };
+    const tgt1 = isLocked
+      ? { r: 0.0, g: 0.28, b: 0.22 }
+      : isPartner
+        ? { r: 0.0, g: 0.44, b: 0.18 }
+        : { r: 0.56, g: 0.48, b: 0.0 };
+
+    curC0.r += (tgt0.r - curC0.r) * alpha;
+    curC0.g += (tgt0.g - curC0.g) * alpha;
+    curC0.b += (tgt0.b - curC0.b) * alpha;
+    curC1.r += (tgt1.r - curC1.r) * alpha;
+    curC1.g += (tgt1.g - curC1.g) * alpha;
+    curC1.b += (tgt1.b - curC1.b) * alpha;
+
     const rawAmp = window.tuinAudioLevel || 0;
     const voiceAmp = rawAmp > 0.025 ? rawAmp : 0;
 
@@ -125,19 +154,9 @@ if (container) {
       posArr[i3 + 1] += (ty - posArr[i3 + 1]) * 0.12;
       posArr[i3 + 2] += (tz - posArr[i3 + 2]) * 0.12;
 
-      if (isLocked) {
-        colArr[i3] = 0.94;
-        colArr[i3 + 1] = 0.14 + crackFire * 0.28 + voiceAmp * 0.08;
-        colArr[i3 + 2] = 0.16 + crackFire * 0.22;
-      } else if (isPartner) {
-        colArr[i3] = 0.96;
-        colArr[i3 + 1] = 0.28 + crackFire * 0.44 + voiceAmp * 0.10;
-        colArr[i3 + 2] = 0.58 + crackFire * 0.18;
-      } else {
-        colArr[i3] = 0.16 + crackFire * 0.56 + voiceAmp * 0.14;
-        colArr[i3 + 1] = 0.42 + crackFire * 0.48 + voiceAmp * 0.12;
-        colArr[i3 + 2] = 1.0;
-      }
+      colArr[i3] = Math.min(1, curC0.r + crackFire * curC1.r + voiceAmp * 0.12);
+      colArr[i3 + 1] = Math.min(1, curC0.g + crackFire * curC1.g + voiceAmp * 0.10);
+      colArr[i3 + 2] = Math.min(1, curC0.b + crackFire * curC1.b);
     }
 
     geometry.attributes.position.needsUpdate = true;
