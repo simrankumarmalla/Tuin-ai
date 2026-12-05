@@ -635,7 +635,7 @@
   }
 
   function setTuinStatus(label) {
-    brandStatus.textContent = `Tuin · ${label}`;
+    brandStatus.textContent = `😭TUIN💔 · ${label}`;
     avatarStateLabel.textContent = label;
   }
 
@@ -659,7 +659,7 @@
 
     const hdr = document.createElement("div");
     hdr.className = "bubble-header";
-    hdr.textContent = sender;
+    hdr.textContent = isTuin ? "😭TUIN💔" : sender;
 
     const body = document.createElement("div");
     body.className = "bubble-body";

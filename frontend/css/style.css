@@ -84,7 +84,7 @@ html[data-mood="study"] {
   --backdrop-overlay: rgba(15, 23, 42, 0.45);
   --stage-bg: #0F172A;
 
-  --font-bubble: "Fredoka", "Bubblegum Sans", "Segoe UI Rounded", sans-serif;
+  --font-bubble: "Fredoka", "Bubblegum Sans", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 
 /* =========================================================================
@@ -224,9 +224,19 @@ html, body {
   color: var(--text-main);
   font-size: 15px;
   line-height: 1.5;
+  font-variant-emoji: emoji;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+.brand-title,
+.panel-title,
+.lock-title,
+.bubble-header,
+.thinking-text {
+  font-family: "Fredoka", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-variant-emoji: emoji;
 }
 
 .hidden { display: none !important; }
@@ -699,28 +709,79 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
   display: none;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 26px;
+  width: 34px;
+  height: 28px;
   flex-shrink: 0;
 }
 .tuin-heart-svg {
-  width: 24px;
-  height: 24px;
-  fill: #EC4899;
-  stroke: #E5A99C;
-  stroke-width: 1.25;
+  width: 30px;
+  height: 26px;
+  overflow: visible;
   transform-origin: center;
   will-change: transform, filter;
-  animation: heartbeat 1.25s ease-in-out infinite;
-  filter: drop-shadow(0 0 6px rgba(229, 169, 156, 0.72));
+  animation: heartBreakLoop 2.2s infinite ease-in-out;
 }
-@keyframes heartbeat {
-  0%   { transform: scale(1); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.55)); }
-  14%  { transform: scale(1.22); filter: drop-shadow(0 0 11px rgba(236, 72, 153, 0.88)) drop-shadow(0 0 6px rgba(229, 169, 156, 0.92)); }
-  28%  { transform: scale(1.06); filter: drop-shadow(0 0 7px rgba(229, 169, 156, 0.72)); }
-  42%  { transform: scale(1.18); filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.82)) drop-shadow(0 0 6px rgba(229, 169, 156, 0.86)); }
-  70%  { transform: scale(1); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.55)); }
-  100% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.55)); }
+.tuin-heart-svg .heart-shard {
+  fill: #EC4899;
+  stroke: #E5A99C;
+  stroke-width: 1.15;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  will-change: transform, opacity;
+}
+.tuin-heart-svg .heart-shard-left {
+  transform-origin: 95% 75%;
+  animation: heartShardLeftBreak 2.2s infinite ease-in-out;
+}
+.tuin-heart-svg .heart-shard-right {
+  transform-origin: 5% 75%;
+  animation: heartShardRightBreak 2.2s infinite ease-in-out;
+}
+.tuin-heart-svg .heart-frag {
+  fill: #E5A99C;
+  stroke: #EC4899;
+  stroke-width: 0.65;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+.tuin-heart-svg .heart-shard-frag-1 { animation: heartFrag1Break 2.2s infinite ease-in-out; }
+.tuin-heart-svg .heart-shard-frag-2 { animation: heartFrag2Break 2.2s infinite ease-in-out; }
+.tuin-heart-svg .heart-shard-frag-3 { animation: heartFrag3Break 2.2s infinite ease-in-out; }
+
+@keyframes heartBreakLoop {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.58)); }
+  12%      { transform: scale(1.13); filter: drop-shadow(0 0 11px rgba(236, 72, 153, 0.88)) drop-shadow(0 0 6px rgba(229, 169, 156, 0.90)); }
+  20%      { transform: scale(1); filter: drop-shadow(0 0 7px rgba(229, 169, 156, 0.72)); }
+  52%      { transform: scale(1.03); filter: drop-shadow(0 0 9px rgba(236, 72, 153, 0.65)); }
+  80%      { transform: scale(0.98); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.55)); }
+}
+@keyframes heartShardLeftBreak {
+  0%, 20%, 84%, 100% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  36%                { transform: translate(-2.6px, 0.8px) rotate(-8deg); opacity: 0.96; }
+  56%                { transform: translate(-4.6px, 2.0px) rotate(-14deg); opacity: 0.68; }
+  72%                { transform: translate(-1.8px, 0.6px) rotate(-5deg); opacity: 0.88; }
+}
+@keyframes heartShardRightBreak {
+  0%, 20%, 84%, 100% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  36%                { transform: translate(2.6px, 1.0px) rotate(8deg); opacity: 0.96; }
+  56%                { transform: translate(4.6px, 2.2px) rotate(14deg); opacity: 0.68; }
+  72%                { transform: translate(1.8px, 0.8px) rotate(5deg); opacity: 0.88; }
+}
+@keyframes heartFrag1Break {
+  0%, 18%, 82%, 100% { transform: translate(0, 0) scale(0.4) rotate(0deg); opacity: 0; }
+  34%                { transform: translate(-1.2px, -3.2px) scale(1) rotate(-18deg); opacity: 0.95; }
+  58%                { transform: translate(-2.8px, -5.2px) scale(0.85) rotate(-32deg); opacity: 0.25; }
+}
+@keyframes heartFrag2Break {
+  0%, 18%, 82%, 100% { transform: translate(0, 0) scale(0.4) rotate(0deg); opacity: 0; }
+  36%                { transform: translate(2.0px, -1.5px) scale(1) rotate(22deg); opacity: 0.92; }
+  58%                { transform: translate(3.6px, 0.6px) scale(0.8) rotate(38deg); opacity: 0.22; }
+}
+@keyframes heartFrag3Break {
+  0%, 18%, 82%, 100% { transform: translate(0, 0) scale(0.4) rotate(0deg); opacity: 0; }
+  36%                { transform: translate(-0.8px, 2.8px) scale(1) rotate(-14deg); opacity: 0.90; }
+  58%                { transform: translate(-1.6px, 4.8px) scale(0.75) rotate(-28deg); opacity: 0.20; }
 }
 
 html[data-mood="study"] .tuin-book-loader { display: block; }

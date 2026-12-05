@@ -28,6 +28,8 @@
   };
   let lipSeamY = 0.5940;
 
+  let lastLipState = { openness: 0, upperLip: 0, lowerLip: 0, mid: 0, aa: 0, ee: 0, oo: 0, ff: 0, pp: 0 };
+
   window.tuinAudioLevel = 0;
   window.tuinAvatar = {
     setSpeaking(val) {
@@ -42,7 +44,7 @@
       window._forcedBlink = progress;
     },
     getDebugState() {
-      return { restReady: texReady, isSpeaking, eyeGeo, lipSeamY, texW, texH };
+      return { restReady: texReady, isSpeaking, eyeGeo, lipSeamY, texW, texH, lip: { ...lastLipState } };
     },
   };
   canvas.classList.add("is-idle");
@@ -82,10 +84,14 @@
     uniform vec2 uTexStep;
 
     uniform float uOpenness;
+    uniform float uUpperLip;
+    uniform float uLowerLip;
     uniform float uW_Mid;
     uniform float uW_AA;
     uniform float uW_EE;
     uniform float uW_OO;
+    uniform float uW_FF;
+    uniform float uW_PP;
     uniform float uLipSeamY;
 
     uniform float uBlink;
@@ -165,53 +171,76 @@
 
     vec3 renderArticulatedMouth(vec2 faceUV) {
       float openAmt = clamp(uOpenness, 0.0, 1.0);
-      if (openAmt < 0.015) {
-        return sampleCrisp(uTex, faceUV);
-      }
+      float lowerAmt = max(openAmt, clamp(uLowerLip, 0.0, 1.0));
+      float upperAmt = clamp(uUpperLip, 0.0, 1.0);
+      float ppAmt = clamp(uW_PP, 0.0, 1.0);
+      float ffAmt = clamp(uW_FF, 0.0, 1.0);
 
-      float visSum = max(0.0001, uW_Mid + uW_AA + uW_EE + uW_OO);
-      float nAA = uW_AA / visSum;
-      float nEE = uW_EE / visSum;
-      float nOO = uW_OO / visSum;
-      float nMid = uW_Mid / visSum;
-
-      // Exact 9-point pixel-fitted lip seam contour from 4K portrait (zero corner cutting!)
+      // Exact 9-point pixel-fitted lip seam contour from 4K portrait
       float nx = clamp((faceUV.x - 0.500) / 0.082, -1.5, 1.5);
       float baseSeamY = 0.5970 - 0.0057 * nx * nx - 0.0016 * nx;
 
+      // Subtle bilabial lip micro-compression on closed M/B/P sounds
+      if (lowerAmt < 0.015) {
+        if (ppAmt > 0.04) {
+          vec2 pressDist = (faceUV - vec2(0.500, baseSeamY)) / vec2(0.082, 0.024);
+          float pressMask = exp(-2.8 * dot(pressDist, pressDist));
+          float dirY = faceUV.y < baseSeamY ? 1.0 : -1.0;
+          vec2 uvPress = vec2(
+            faceUV.x,
+            faceUV.y - dirY * ppAmt * 0.0018 * pressMask
+          );
+          vec3 pressCol = sampleCrisp(uTex, uvPress);
+          float seamAO = smoothstep(0.012, 0.0, abs(faceUV.y - baseSeamY)) * pressMask * ppAmt * 0.14;
+          return pressCol * (1.0 - seamAO);
+        }
+        return sampleCrisp(uTex, faceUV);
+      }
+
+      float visSum = max(0.0001, uW_Mid + uW_AA + uW_EE + uW_OO + uW_FF);
+      float nAA = uW_AA / visSum;
+      float nEE = uW_EE / visSum;
+      float nOO = uW_OO / visSum;
+      float nFF = uW_FF / visSum;
+      float nMid = uW_Mid / visSum;
+
       // Tight horizontal span for OO pucker (0.044), wide smile for EE (0.084)
-      float mouthHalfW = 0.076 * (1.0 + nEE * 0.12 - nOO * 0.44 - nMid * 0.10);
+      float mouthHalfW = 0.076 * (1.0 + nEE * 0.12 - nOO * 0.44 - nMid * 0.10 - nFF * 0.06);
       float mx = (faceUV.x - 0.500) / mouthHalfW;
       float absMx = abs(mx);
 
       float curvePow = mix(1.05, 0.62, nOO);
       float archX = pow(max(0.0, 1.0 - min(1.0, absMx * absMx)), curvePow);
 
-      // Gentle anatomical lip separation: tiny upper lift, natural lower jaw drop
-      float upLift = openAmt * (0.0030 + nAA * 0.0032 + nEE * 0.0020 + nOO * 0.0040) * archX;
-      float lowDrop = openAmt * (0.0105 + nAA * 0.0145 + nMid * 0.003 + nEE * 0.0050 + nOO * 0.0085) * archX;
+      // Coordinated dual-lip articulation: primary lower-lip/jaw drop + proportional subtle upper-lip elevation (~18%–28%)
+      float lowDrop = lowerAmt * (0.0108 + nAA * 0.0145 + nMid * 0.0032 + nEE * 0.0052 + nOO * 0.0085) * (1.0 - nFF * 0.38) * archX;
+      float upScale = max(upperAmt, lowerAmt * (0.21 + nAA * 0.04 + nOO * 0.03));
+      float upLift = upScale * (0.0110 + nAA * 0.0085 + nEE * 0.0045 + nOO * 0.0105 + nFF * 0.0050) * archX;
 
       float upperEdge = baseSeamY - upLift;
       float lowerEdge = baseSeamY + lowDrop;
       float gap = lowerEdge - upperEdge;
 
-      // Localized lip roll / pucker around lip perimeter
+      // Localized lip roll / pucker around lip perimeter without pulling the nose/philtrum
       vec2 lipZoneDist = (faceUV - vec2(0.500, 0.602)) / vec2(0.110, 0.044);
       float lipShapeMask = exp(-2.6 * dot(lipZoneDist, lipZoneDist));
-      float horizScale = 1.0 - (nEE * 0.09 - nOO * 0.34) * openAmt * lipShapeMask;
+      float horizScale = 1.0 - (nEE * 0.09 - nOO * 0.34 - ffAmt * 0.06) * lowerAmt * lipShapeMask;
 
       float chinMaskX = smoothstep(0.180, 0.070, abs(faceUV.x - 0.500));
       float chinReach = smoothstep(0.715, 0.630, faceUV.y);
-      float jawDrop = openAmt * (0.0105 + nAA * 0.0145 + nMid * 0.003 + nEE * 0.0050 + nOO * 0.0085) * archX * chinMaskX * chinReach;
-      float upperMask = smoothstep(0.560, 0.594, faceUV.y) * lipShapeMask;
-      float cornerLift = nEE * openAmt * 0.0030 * smoothstep(0.03, 0.092, abs(faceUV.x - 0.500)) * exp(-5.0 * pow((faceUV.y - baseSeamY) / 0.04, 2.0));
+      float jawDrop = lowerAmt * (0.0108 + nAA * 0.0145 + nMid * 0.0032 + nEE * 0.0052 + nOO * 0.0085) * (1.0 - nFF * 0.35) * archX * chinMaskX * chinReach;
+      // Strict upper vermilion isolation (smoothstep 0.562..0.594 keeps nostrils completely stationary)
+      float upperMask = smoothstep(0.562, 0.594, faceUV.y) * lipShapeMask;
+      float upperPoutY = nOO * upperAmt * 0.0028 * upperMask;
+      float cornerLift = nEE * lowerAmt * 0.0030 * smoothstep(0.03, 0.092, abs(faceUV.x - 0.500)) * exp(-5.0 * pow((faceUV.y - baseSeamY) / 0.04, 2.0));
+      float lowerTuck = ffAmt * 0.0026 * archX * smoothstep(0.640, 0.598, faceUV.y) * lipShapeMask;
 
       vec2 uvLip = faceUV;
       uvLip.x = 0.500 + (faceUV.x - 0.500) * mix(1.0, horizScale, smoothstep(0.675, 0.595, faceUV.y));
       if (faceUV.y < baseSeamY) {
-        uvLip.y = min(baseSeamY - 0.0012, faceUV.y + upLift * upperMask * 0.90 + cornerLift);
+        uvLip.y = min(baseSeamY - 0.0012, faceUV.y + (upLift * 0.92 + upperPoutY) * upperMask + cornerLift);
       } else {
-        uvLip.y = max(baseSeamY + 0.0012, faceUV.y - jawDrop - cornerLift * 0.5);
+        uvLip.y = max(baseSeamY + 0.0012, faceUV.y - jawDrop - lowerTuck - cornerLift * 0.5);
       }
       vec3 skinCol = sampleCrisp(uTex, uvLip);
 
@@ -349,10 +378,14 @@
   const uCardSize = uni("uCardSize");
   const uTexStep = uni("uTexStep");
   const uOpenness = uni("uOpenness");
+  const uUpperLip = uni("uUpperLip");
+  const uLowerLip = uni("uLowerLip");
   const uW_Mid = uni("uW_Mid");
   const uW_AA = uni("uW_AA");
   const uW_EE = uni("uW_EE");
   const uW_OO = uni("uW_OO");
+  const uW_FF = uni("uW_FF");
+  const uW_PP = uni("uW_PP");
   const uLipSeamY = uni("uLipSeamY");
   const uBlink = uni("uBlink");
   const uHeadYaw = uni("uHeadYaw");
@@ -466,10 +499,21 @@
     const haloDt = Math.min(0.1, Math.max(0.001, (now - lastHaloTime) / 1000));
     lastHaloTime = now;
 
-    let lip = { mid: 0, aa: 0, ee: 0, oo: 0, openness: 0, audioLevel: window.tuinAudioLevel || 0 };
+    let lip = { mid: 0, aa: 0, ee: 0, oo: 0, ff: 0, pp: 0, openness: 0, upperLip: 0, lowerLip: 0, audioLevel: window.tuinAudioLevel || 0 };
     if (window.TuinLipSync) {
       lip = isSpeaking ? window.TuinLipSync.state : window.TuinLipSync.tickIdle();
     }
+    lastLipState = {
+      openness: lip.openness || 0,
+      upperLip: lip.upperLip || 0,
+      lowerLip: lip.lowerLip || 0,
+      mid: lip.mid || 0,
+      aa: lip.aa || 0,
+      ee: lip.ee || 0,
+      oo: lip.oo || 0,
+      ff: lip.ff || 0,
+      pp: lip.pp || 0,
+    };
 
     const breathPhase = now * ((Math.PI * 2) / 4000);
     const breath = Math.sin(breathPhase);
@@ -514,10 +558,14 @@
     gl.uniform2f(uTexStep, 1.0 / texW, 1.0 / texH);
 
     gl.uniform1f(uOpenness, lip.openness || 0);
+    gl.uniform1f(uUpperLip, lip.upperLip || 0);
+    gl.uniform1f(uLowerLip, lip.lowerLip || 0);
     gl.uniform1f(uW_Mid, lip.mid || 0);
     gl.uniform1f(uW_AA, lip.aa || 0);
     gl.uniform1f(uW_EE, lip.ee || 0);
     gl.uniform1f(uW_OO, lip.oo || 0);
+    gl.uniform1f(uW_FF, lip.ff || 0);
+    gl.uniform1f(uW_PP, lip.pp || 0);
     gl.uniform1f(uLipSeamY, lipSeamY);
 
     gl.uniform1f(uBlink, blinkAmount);

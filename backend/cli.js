@@ -29,9 +29,16 @@ function launchTuiWindow(url) {
   }
 }
 
+function getCliBrandLabel() {
+  const supportsEmoji =
+    process.env.TUIN_ASCII_FALLBACK !== "1" &&
+    Boolean(process.env.WT_SESSION || process.env.TERM_PROGRAM || process.platform === "win32");
+  return supportsEmoji ? "😭TUIN💔 [TUIN]" : "[TUIN]";
+}
+
 function printBanner() {
   console.log("================================================================");
-  console.log("   Tuin 💋  - AI Life Partner (Terminal Hub)");
+  console.log(`   ${getCliBrandLabel()}  - AI Life Partner (Terminal Hub)`);
   console.log("================================================================");
   console.log("  1 — Text + Voice Chat (Terminal)");
   console.log("  2 — Hands-Free Voice Partner Mode (Terminal)");
@@ -188,7 +195,7 @@ function promptInput(promptText, { mask = false } = {}) {
 
 async function runFirstTimeSetup() {
   console.log("\n================================================================");
-  console.log("   Tuin 💋 - First-Time Security Setup (NIST SP 800-63B)");
+  console.log(`   ${getCliBrandLabel()} - First-Time Security Setup (NIST SP 800-63B)`);
   console.log("================================================================");
   console.log("Set a strong password (>= 8 characters; spaces & Unicode allowed).");
 

@@ -6,10 +6,10 @@
  * - Cross-aligns spoken text phonemes with live Audio.currentTime & AnalyserNode energy.
  */
 (() => {
-  const VISEME_EMPTY = { rest: 1, mid: 0, aa: 0, ee: 0, oo: 0 };
+  const VISEME_EMPTY = { rest: 1, mid: 0, aa: 0, ee: 0, oo: 0, ff: 0, pp: 0 };
 
-  function makeWeights(mid = 0, aa = 0, ee = 0, oo = 0) {
-    const sum = mid + aa + ee + oo;
+  function makeWeights(mid = 0, aa = 0, ee = 0, oo = 0, ff = 0, pp = 0) {
+    const sum = mid + aa + ee + oo + ff + pp;
     if (sum <= 0.001) return { ...VISEME_EMPTY };
     const rest = Math.max(0, 1 - sum);
     const norm = rest + sum;
@@ -19,6 +19,8 @@
       aa: aa / norm,
       ee: ee / norm,
       oo: oo / norm,
+      ff: ff / norm,
+      pp: pp / norm,
     };
   }
 
@@ -26,7 +28,7 @@
     const clean = String(word || "")
       .toLowerCase()
       .replace(/[^a-z0-9]/g, "");
-    if (!clean) return [{ v: makeWeights(0, 0, 0, 0), dur: 1.0 }];
+    if (!clean) return [{ v: makeWeights(0, 0, 0, 0, 0, 0), dur: 1.0 }];
 
     const seq = [];
     let i = 0;
@@ -35,35 +37,36 @@
       const ch = clean[i];
 
       if (two === "aa" || two === "ah" || two === "ha" || two === "ai" || two === "au" || two === "ya") {
-        seq.push({ v: makeWeights(0.05, 0.95, 0.00, 0.00), dur: 1.45 });
+        seq.push({ v: makeWeights(0.05, 0.95, 0.00, 0.00, 0.00, 0.00), dur: 1.45 });
         i += 2;
       } else if (two === "ee" || two === "ea" || two === "ie" || two === "ei") {
-        seq.push({ v: makeWeights(0.08, 0.05, 0.87, 0.00), dur: 1.30 });
+        seq.push({ v: makeWeights(0.08, 0.05, 0.87, 0.00, 0.00, 0.00), dur: 1.30 });
         i += 2;
       } else if (two === "oo" || two === "ou" || two === "ow" || two === "oh" || two === "uu" || two === "tu") {
-        seq.push({ v: makeWeights(0.05, 0.05, 0.00, 0.90), dur: 1.35 });
+        seq.push({ v: makeWeights(0.05, 0.05, 0.00, 0.90, 0.00, 0.00), dur: 1.35 });
         i += 2;
       } else if (two === "th" || two === "sh" || two === "ch" || two === "jh" || two === "kh" || two === "bh") {
-        seq.push({ v: makeWeights(0.70, 0.10, 0.15, 0.05), dur: 0.85 });
+        seq.push({ v: makeWeights(0.70, 0.10, 0.15, 0.05, 0.00, 0.00), dur: 0.85 });
         i += 2;
       } else if (ch === "a") {
-        seq.push({ v: makeWeights(0.08, 0.88, 0.04, 0.00), dur: 1.20 });
+        seq.push({ v: makeWeights(0.08, 0.88, 0.04, 0.00, 0.00, 0.00), dur: 1.20 });
         i += 1;
       } else if (ch === "e" || ch === "i" || ch === "y") {
-        seq.push({ v: makeWeights(0.12, 0.08, 0.80, 0.00), dur: 1.10 });
+        seq.push({ v: makeWeights(0.12, 0.08, 0.80, 0.00, 0.00, 0.00), dur: 1.10 });
         i += 1;
       } else if (ch === "o" || ch === "u" || ch === "w") {
-        seq.push({ v: makeWeights(0.06, 0.06, 0.00, 0.88), dur: 1.15 });
+        seq.push({ v: makeWeights(0.06, 0.06, 0.00, 0.88, 0.00, 0.00), dur: 1.15 });
         i += 1;
       } else if ("pbm".includes(ch)) {
-        // Bilabial closure: force mouth briefly closed on m/p/b!
-        seq.push({ v: makeWeights(0.00, 0.00, 0.00, 0.00), dur: 0.72 });
+        // Bilabial closure: upper and lower lips gently press together on m/p/b
+        seq.push({ v: makeWeights(0.05, 0.00, 0.00, 0.00, 0.00, 0.95), dur: 0.72 });
         i += 1;
       } else if ("fv".includes(ch)) {
-        seq.push({ v: makeWeights(0.75, 0.00, 0.25, 0.00), dur: 0.75 });
+        // Labiodental tuck: lower lip tucks gently while upper lip subtly lifts on f/v
+        seq.push({ v: makeWeights(0.28, 0.00, 0.14, 0.00, 0.58, 0.00), dur: 0.75 });
         i += 1;
       } else {
-        seq.push({ v: makeWeights(0.78, 0.08, 0.10, 0.04), dur: 0.68 });
+        seq.push({ v: makeWeights(0.78, 0.08, 0.10, 0.04, 0.00, 0.00), dur: 0.68 });
         i += 1;
       }
     }
@@ -114,12 +117,38 @@
       this.state = {
         audioLevel: 0,
         openness: 0,
+        upperLip: 0,
+        lowerLip: 0,
         mid: 0,
         aa: 0,
         ee: 0,
         oo: 0,
+        ff: 0,
+        pp: 0,
         rest: 1,
       };
+      this.vel = {
+        audioLevel: 0,
+        openness: 0,
+        upperLip: 0,
+        lowerLip: 0,
+        mid: 0,
+        aa: 0,
+        ee: 0,
+        oo: 0,
+        ff: 0,
+        pp: 0,
+      };
+    }
+
+    _springChannel(key, target, omega, dt) {
+      const x = this.state[key] || 0;
+      const v = this.vel[key] || 0;
+      const acc = (target - x) * (omega * omega) - 2 * omega * v;
+      const nextV = v + acc * dt;
+      const nextX = Math.max(0, Math.min(1, x + nextV * dt));
+      this.vel[key] = nextV;
+      this.state[key] = nextX;
     }
 
     startUtterance(text) {
@@ -146,11 +175,18 @@
       this.state.audioLevel = 0;
       // Decay cleanly to rest on next animation frame AND immediately zero openness
       this.state.openness = 0;
+      this.state.upperLip = 0;
+      this.state.lowerLip = 0;
       this.state.mid = 0;
       this.state.aa = 0;
       this.state.ee = 0;
       this.state.oo = 0;
+      this.state.ff = 0;
+      this.state.pp = 0;
       this.state.rest = 1;
+      for (const k of Object.keys(this.vel)) {
+        this.vel[k] = 0;
+      }
     }
 
     sampleTimeline(progress) {
@@ -201,23 +237,24 @@
       const now = performance.now();
       const dt = Math.min(0.05, Math.max(0.004, (now - this.lastTick) / 1000));
       this.lastTick = now;
-      const k = Math.min(1, dt * 18);
-      this.state.audioLevel *= (1 - k);
-      this.state.openness *= (1 - k);
-      this.state.mid *= (1 - k);
-      this.state.aa *= (1 - k);
-      this.state.ee *= (1 - k);
-      this.state.oo *= (1 - k);
-      if (this.state.openness < 0.01) {
+      for (const ch of ["audioLevel", "openness", "upperLip", "lowerLip", "mid", "aa", "ee", "oo", "ff", "pp"]) {
+        this._springChannel(ch, 0, 22, dt);
+      }
+      if (this.state.openness < 0.008 && this.state.upperLip < 0.005 && this.state.pp < 0.008) {
         this.state.audioLevel = 0;
         this.state.openness = 0;
+        this.state.upperLip = 0;
+        this.state.lowerLip = 0;
         this.state.mid = 0;
         this.state.aa = 0;
         this.state.ee = 0;
         this.state.oo = 0;
+        this.state.ff = 0;
+        this.state.pp = 0;
         this.state.rest = 1;
+        for (const k of Object.keys(this.vel)) this.vel[k] = 0;
       } else {
-        this.state.rest = Math.max(0, 1 - (this.state.mid + this.state.aa + this.state.ee + this.state.oo));
+        this.state.rest = Math.max(0, 1 - (this.state.mid + this.state.aa + this.state.ee + this.state.oo + this.state.ff + this.state.pp));
       }
       return this.state;
     }
@@ -232,7 +269,11 @@
       let targetAA = 0;
       let targetEE = 0;
       let targetOO = 0;
+      let targetFF = 0;
+      let targetPP = 0;
       let targetOpen = 0;
+      let targetLower = 0;
+      let targetUpper = 0;
 
       const audioPlaying = Boolean(audio && !audio.paused && !audio.ended);
 
@@ -264,7 +305,6 @@
 
         let progress = 0;
         if (audio && audio.duration > 0 && isFinite(audio.duration)) {
-          // Slight -0.06s lead compensation for typical Fish Audio MP3 trailing breath
           const effectiveDur = Math.max(0.3, audio.duration - 0.10);
           progress = Math.min(0.998, Math.max(0, (audio.currentTime - 0.03) / effectiveDur));
         } else {
@@ -274,23 +314,22 @@
 
         const tv = this.sampleTimeline(progress);
 
-        // Acoustic F1 vs F2 vocal balance sharpens vowel differentiation cleanly
         const fSum = acoustic.f1 + acoustic.f2 + 0.001;
         const acAA = Math.min(1, (acoustic.f1 * 1.5) / fSum);
         const acEE = Math.min(1, (acoustic.f2 * 1.7) / fSum);
         const acOO = acoustic.f1 > acoustic.f2 * 1.2 ? 0.85 : 0.15;
 
-        // Human speech amplitude: consonants stay softly parted (0.20..0.38), normal vowels (0.42..0.68), loud open vowels (0.72..0.88)
         const silentAudio = acoustic.rawRms < 0.015;
-        const weakClosure = tv.rest > 0.72 && normEnv < 0.42;
+        const isBilabial = (tv.pp || 0) > 0.45 && normEnv < 0.65;
+        const weakClosure = (tv.rest > 0.72 && normEnv < 0.42) || isBilabial;
         const rawSyllable = (silentAudio || weakClosure) ? 0.0 : Math.pow(Math.max(normEnv * 0.78, acoustic.rms * 0.62), 0.85);
 
-        // Shape target aperture cleanly by phoneme type so consonants never yawn wide open
         const phonemeAperture =
-          tv.aa * 0.92 +
-          tv.ee * 0.64 +
-          tv.oo * 0.66 +
-          tv.mid * 0.38;
+          (tv.aa || 0) * 0.92 +
+          (tv.ee || 0) * 0.64 +
+          (tv.oo || 0) * 0.66 +
+          (tv.ff || 0) * 0.34 +
+          (tv.mid || 0) * 0.38;
         let syllableAmp = rawSyllable * (0.35 + 0.65 * Math.max(0.28, phonemeAperture));
 
         if (this.inHoldTail) {
@@ -299,46 +338,75 @@
 
         targetLevel = acoustic.rms;
         targetOpen = Math.min(0.90, syllableAmp);
+        targetLower = targetOpen;
 
-        // If text pointer hit pause/closure slightly out of phase while audio is loudly voiced, rely smoothly on F1/F2 formants
         const txtWeight = tv.rest > 0.72 ? 0.25 : 0.72;
         const acWeight = 1.0 - txtWeight;
 
-        const wMidRaw = tv.mid * txtWeight + (normEnv < 0.45 ? 0.45 : 0.15) * acWeight;
-        const wAARaw = tv.aa * txtWeight + acAA * acWeight;
-        const wEERaw = tv.ee * txtWeight + acEE * acWeight;
-        const wOORaw = tv.oo * txtWeight + acOO * acWeight;
+        const wMidRaw = (tv.mid || 0) * txtWeight + (normEnv < 0.45 ? 0.45 : 0.15) * acWeight;
+        const wAARaw = (tv.aa || 0) * txtWeight + acAA * acWeight;
+        const wEERaw = (tv.ee || 0) * txtWeight + acEE * acWeight;
+        const wOORaw = (tv.oo || 0) * txtWeight + acOO * acWeight;
+        const wFFRaw = (tv.ff || 0) * txtWeight;
+        const wPPRaw = (tv.pp || 0) * txtWeight;
 
         const pMid = Math.pow(wMidRaw, 1.8);
         const pAA = Math.pow(wAARaw, 1.8);
         const pEE = Math.pow(wEERaw, 1.8);
         const pOO = Math.pow(wOORaw, 1.8);
-        const pSum = Math.max(0.001, pMid + pAA + pEE + pOO);
+        const pFF = Math.pow(wFFRaw, 1.6);
+        const pPP = Math.pow(wPPRaw, 1.6);
+        const pSum = Math.max(0.001, pMid + pAA + pEE + pOO + pFF + pPP);
 
         targetMid = (pMid / pSum) * targetOpen;
         targetAA = (pAA / pSum) * targetOpen;
         targetEE = (pEE / pSum) * targetOpen;
         targetOO = (pOO / pSum) * targetOpen;
+        targetFF = (pFF / pSum) * Math.max(0.25, targetOpen);
+        targetPP = isBilabial ? Math.min(1, (tv.pp || 0.85) * Math.max(0.45, acoustic.rms + 0.35)) : 0;
+
+        // Anatomically natural proportional upper-lip articulation (~18%–28% of lower-lip excursion)
+        const upperRatio = Math.max(
+          0.18,
+          Math.min(0.28, 0.22 + (tv.aa || 0) * 0.04 + (tv.oo || 0) * 0.03 + (tv.ff || 0) * 0.02 - (tv.mid || 0) * 0.02)
+        );
+        targetUpper = targetLower > 0.01 ? targetLower * upperRatio : 0;
       }
 
-      // Fast attack & responsive consonant closure release (35ms attack / 65ms release)
-      const atk = Math.min(1, dt * 30);
-      const rel = Math.min(1, dt * 19);
-      const step = (cur, tgt) => cur + (tgt - cur) * (tgt > cur ? atk : rel);
+      // 60 FPS critically damped spring-damper smoothing (responsive ~35ms attack, organic ~65ms release)
+      const atkOmega = 28;
+      const relOmega = 20;
+      const drive = (k, tgt) => this._springChannel(k, tgt, tgt > this.state[k] ? atkOmega : relOmega, dt);
 
-      this.state.audioLevel = step(this.state.audioLevel, targetLevel);
-      this.state.openness = step(this.state.openness, targetOpen);
-      this.state.mid = step(this.state.mid, targetMid);
-      this.state.aa = step(this.state.aa, targetAA);
-      this.state.ee = step(this.state.ee, targetEE);
-      this.state.oo = step(this.state.oo, targetOO);
+      drive("audioLevel", targetLevel);
+      drive("openness", targetOpen);
+      drive("lowerLip", targetLower);
+      drive("upperLip", targetUpper);
+      drive("mid", targetMid);
+      drive("aa", targetAA);
+      drive("ee", targetEE);
+      drive("oo", targetOO);
+      drive("ff", targetFF);
+      drive("pp", targetPP);
 
-      const visSum = this.state.mid + this.state.aa + this.state.ee + this.state.oo;
+      // Keep upper-lip excursion proportionally coordinated with lower-lip at 60 FPS
+      if (this.state.lowerLip > 0.02) {
+        const minUp = this.state.lowerLip * 0.18;
+        const maxUp = this.state.lowerLip * 0.28;
+        if (this.state.upperLip < minUp) this.state.upperLip = minUp;
+        else if (this.state.upperLip > maxUp) this.state.upperLip = maxUp;
+      } else if (this.state.lowerLip <= 0.005) {
+        this.state.upperLip = 0;
+      }
+
+      const visSum = this.state.mid + this.state.aa + this.state.ee + this.state.oo + this.state.ff + this.state.pp;
       if (visSum > 1.0) {
         this.state.mid /= visSum;
         this.state.aa /= visSum;
         this.state.ee /= visSum;
         this.state.oo /= visSum;
+        this.state.ff /= visSum;
+        this.state.pp /= visSum;
         this.state.rest = 0;
       } else {
         this.state.rest = Math.max(0, 1 - visSum);
