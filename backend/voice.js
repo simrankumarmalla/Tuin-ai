@@ -42,8 +42,12 @@ function cleanTextForSpeech(text) {
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\[([^\]]+)\]\([^\)]+\)/g, "$1")
     .replace(/https?:\/\/\S+|www\.\S+/g, "link")
+    .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1FA70}-\u{1FAFF}\uFE0F\u200D]+/gu, " ")
     .replace(/[#*_~>]/g, "")
     .replace(/^\s*[-+•]\s+/gm, "")
+    .replace(/([a-zA-Z0-9])\r?\n+/g, "$1. ")
+    .replace(/\r?\n+/g, " ")
+    .replace(/([.!?]){2,}/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -127,12 +131,22 @@ function concatWavBuffers(buffers) {
   const pcmChunks = [];
   let headerTemplate = null;
   let dataChunkOffset = -1;
-  for (const buf of buffers) {
+  let gapBuffer = null;
+  for (let bIdx = 0; bIdx < buffers.length; bIdx++) {
+    const buf = buffers[bIdx];
     const idx = buf.indexOf(Buffer.from("data", "ascii"), 12);
     if (idx >= 12 && idx + 8 <= buf.length && buf.toString("ascii", 0, 4) === "RIFF") {
       if (!headerTemplate) {
         headerTemplate = Buffer.from(buf.subarray(0, idx + 8));
         dataChunkOffset = idx;
+        const byteRate = buf.length >= 32 ? buf.readUInt32LE(28) : 0;
+        const blockAlign = Math.max(1, buf.length >= 34 ? buf.readUInt16LE(32) : 2);
+        if (byteRate > 0) {
+          const gapBytes = Math.floor((byteRate * 0.14) / blockAlign) * blockAlign;
+          if (gapBytes > 0) gapBuffer = Buffer.alloc(gapBytes);
+        }
+      } else if (gapBuffer) {
+        pcmChunks.push(gapBuffer);
       }
       const chunkLen = Math.min(buf.readUInt32LE(idx + 4), buf.length - (idx + 8));
       pcmChunks.push(buf.subarray(idx + 8, idx + 8 + chunkLen));
@@ -187,12 +201,19 @@ function isRetryableSarvamError(err) {
 
 async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
   const maxAttempts = 3;
+  const sampleRate = String(process.env.TUIN_SARVAM_SAMPLE_RATE || "48000").trim() || "48000";
+  const pace = String(process.env.TUIN_SARVAM_PACE || "1.0").trim() || "1.0";
   let lastErr = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const form = new FormData();
     form.append("text", textChunk);
     form.append("voice_id", voiceId);
     form.append("language_code", detectSarvamLanguageCode(textChunk));
+    form.append("output_audio_codec", "wav");
+    form.append("speech_sample_rate", sampleRate);
+    form.append("pace", pace);
+    form.append("enable_vad", "true");
+    form.append("enable_text_normalization", "true");
     try {
       const res = await fetch("https://api.sarvam.ai/voices/clone", {
         method: "POST",
@@ -244,7 +265,8 @@ async function synthesizeSpeech(text) {
   }
 
   try {
-    const chunks = splitTextForSarvam(clean, 420);
+    // Keep normal replies in 1 cohesive generation (<= 850 chars) so prosody stays smooth without mid-reply breaks
+    const chunks = splitTextForSarvam(clean, 850);
     const parts = new Array(chunks.length);
     let mime = "audio/wav";
     // Bounded concurrency (2 chunks at a time) avoids long sequential stalls and burst 429s

@@ -884,6 +884,7 @@
 
       const audio = new Audio(url);
       audio.preload = "auto";
+      audio.volume = 1.0;
       currentAudio = audio;
       audioUsesAnalyser = false;
       try {
@@ -899,6 +900,17 @@
           audioUsesAnalyser = true;
         }
       } catch {}
+
+      let started = false;
+      const startPlayback = () => {
+        if (started) return;
+        started = true;
+        audio.play().catch(() => {
+          stopSpeaking();
+          if (onCleanup) onCleanup();
+          resolve();
+        });
+      };
 
       audio.onplay = () => {
         setTuinStatus("Speaking");
@@ -924,11 +936,8 @@
         resolve();
       };
 
-      audio.play().catch(() => {
-        stopSpeaking();
-        if (onCleanup) onCleanup();
-        resolve();
-      });
+      audio.addEventListener("canplay", startPlayback, { once: true });
+      setTimeout(startPlayback, 120);
     });
   }
 
@@ -969,6 +978,7 @@
   }
 
   function sendPrompt(overrideText = null) {
+    ensureAudioUnlocked();
     const rawText = overrideText !== null ? overrideText : entryMsg.value.trim();
     const att = attachedFile;
     if (!rawText && !att) return;
@@ -1002,7 +1012,7 @@
           await playVoiceReply(
             reply,
             data.audioBase64 || null,
-            data.audioMime || "audio/mpeg",
+            data.audioMime || "audio/wav",
             data.audioFallback === true
           );
         } else {
@@ -1259,7 +1269,7 @@
           await playVoiceReply(
             reply,
             data.audioBase64 || null,
-            data.audioMime || "audio/mpeg",
+            data.audioMime || "audio/wav",
             data.audioFallback === true
           );
         }
@@ -2101,6 +2111,7 @@
   });
 
   $("btnSysTestVoice").addEventListener("click", async () => {
+    ensureAudioUnlocked();
     sysFeedback.textContent = "Testing Tuin's cloned voice...";
     const res = await authFetch("/api/quick-app", {
       method: "POST",
@@ -2113,7 +2124,7 @@
       await playVoiceReply(
         data.text,
         data.audioBase64 || null,
-        data.audioMime || "audio/mpeg",
+        data.audioMime || "audio/wav",
         data.audioFallback === true
       );
     }
