@@ -25,9 +25,9 @@
 @property --bg-input { syntax: "<color>"; inherits: true; initial-value: #FFFFFF; }
 @property --accent-primary { syntax: "<color>"; inherits: true; initial-value: #2563EB; }
 @property --accent-secondary { syntax: "<color>"; inherits: true; initial-value: #1D4ED8; }
-@property --border-color { syntax: "<color>"; inherits: true; initial-value: #BFDBFE; }
+@property --border-color { syntax: "<color>"; inherits: true; initial-value: rgba(37, 99, 235, 0.05); }
 @property --border-focus { syntax: "<color>"; inherits: true; initial-value: #2563EB; }
-@property --border-subtle { syntax: "<color>"; inherits: true; initial-value: #DBEAFE; }
+@property --border-subtle { syntax: "<color>"; inherits: true; initial-value: rgba(37, 99, 235, 0.05); }
 @property --glass-bg { syntax: "<color>"; inherits: true; initial-value: #EFF6FF; }
 @property --glass-hover { syntax: "<color>"; inherits: true; initial-value: #DBEAFE; }
 @property --text-primary { syntax: "<color>"; inherits: true; initial-value: #0F172A; }
@@ -36,9 +36,9 @@
 @property --text-muted { syntax: "<color>"; inherits: true; initial-value: #475569; }
 @property --glow-color { syntax: "<color>"; inherits: true; initial-value: rgba(37, 99, 235, 0.28); }
 @property --bubble-tuin-bg { syntax: "<color>"; inherits: true; initial-value: #FFFFFF; }
-@property --bubble-tuin-border { syntax: "<color>"; inherits: true; initial-value: #BFDBFE; }
+@property --bubble-tuin-border { syntax: "<color>"; inherits: true; initial-value: rgba(37, 99, 235, 0.05); }
 @property --bubble-user-bg { syntax: "<color>"; inherits: true; initial-value: #EFF6FF; }
-@property --bubble-user-border { syntax: "<color>"; inherits: true; initial-value: #93C5FD; }
+@property --bubble-user-border { syntax: "<color>"; inherits: true; initial-value: rgba(37, 99, 235, 0.05); }
 @property --stage-bg { syntax: "<color>"; inherits: true; initial-value: #0F172A; }
 
 /* =========================================================================
@@ -56,10 +56,10 @@ html[data-mood="study"] {
 
   --accent-primary: #2563EB;
   --accent-secondary: #1D4ED8;
-  --border-color: #BFDBFE;
+  --border-color: rgba(37, 99, 235, 0.05);
   --border-primary: var(--border-color);
   --border-focus: #2563EB;
-  --border-subtle: #DBEAFE;
+  --border-subtle: rgba(37, 99, 235, 0.05);
 
   --glass-bg: #EFF6FF;
   --glass-hover: #DBEAFE;
@@ -78,9 +78,9 @@ html[data-mood="study"] {
   --text-muted: #475569;
 
   --bubble-tuin-bg: #FFFFFF;
-  --bubble-tuin-border: #BFDBFE;
+  --bubble-tuin-border: rgba(37, 99, 235, 0.05);
   --bubble-user-bg: #EFF6FF;
-  --bubble-user-border: #93C5FD;
+  --bubble-user-border: rgba(37, 99, 235, 0.05);
   --backdrop-overlay: rgba(15, 23, 42, 0.45);
   --stage-bg: #0F172A;
 
@@ -104,9 +104,9 @@ html[data-mood="partner"] {
 
   --accent-primary: #EC4899;
   --accent-secondary: #DB2777;
-  --border-color: #E5A99C;
+  --border-color: rgba(255, 255, 255, 0.05);
   --border-focus: #F4C2B8;
-  --border-subtle: rgba(229, 169, 156, 0.32);
+  --border-subtle: rgba(255, 255, 255, 0.05);
 
   --glass-bg: #351124;
   --glass-hover: rgba(236, 72, 153, 0.22);
@@ -120,9 +120,9 @@ html[data-mood="partner"] {
   --text-muted: #F5C6D6;
 
   --bubble-tuin-bg: #280D1B;
-  --bubble-tuin-border: #E5A99C;
+  --bubble-tuin-border: rgba(255, 255, 255, 0.05);
   --bubble-user-bg: #3E1228;
-  --bubble-user-border: #E5A99C;
+  --bubble-user-border: rgba(255, 255, 255, 0.05);
   --backdrop-overlay: rgba(18, 5, 12, 0.78);
   --stage-bg: #1A0812;
 }
@@ -254,24 +254,31 @@ html, body {
 }
 
 .app-shell {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  padding: 10px;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) clamp(300px, 26vw, 380px);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "toolbar header right"
+    "toolbar center right";
+  width: 100vw;
+  height: 100vh;
+  padding: 12px;
+  gap: 12px;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
-/* Header */
+/* Center Top Header: Brand + Right-Aligned Horizontal Status Bar */
 .top-header {
+  grid-area: header;
   position: relative;
   z-index: 10;
   background: var(--bg-panel);
   border: 1px solid var(--border-primary);
   border-radius: 16px;
-  padding: 6px 14px 6px 82px;
+  padding: 6px 14px;
   box-shadow: 0 6px 20px var(--accent-soft);
-  flex-shrink: 0;
+  min-width: 0;
 }
 
 .header-top-row {
@@ -341,13 +348,13 @@ html, body {
 }
 
 .ping-pill { font-weight: 600; }
-.ping-good { color: #047857; border-color: #A7F3D0; background: #ECFDF5; }
-.ping-mid { color: #B45309; border-color: #FDE68A; background: #FFFBEB; }
-.ping-bad { color: #B91C1C; border-color: #FECACA; background: #FEF2F2; }
+.ping-good { color: #047857; border-color: var(--border-primary); background: #ECFDF5; }
+.ping-mid { color: #B45309; border-color: var(--border-primary); background: #FFFBEB; }
+.ping-bad { color: #B91C1C; border-color: var(--border-primary); background: #FEF2F2; }
 
-html[data-mood="partner"] .ping-good { color: #6EE7B7; border-color: rgba(110, 231, 183, 0.35); background: rgba(16, 185, 129, 0.15); }
-html[data-mood="partner"] .ping-mid { color: #FDE68A; border-color: rgba(253, 230, 138, 0.35); background: rgba(245, 158, 11, 0.15); }
-html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 165, 165, 0.35); background: rgba(239, 68, 68, 0.15); }
+html[data-mood="partner"] .ping-good { color: #6EE7B7; border-color: var(--border-primary); background: rgba(16, 185, 129, 0.15); }
+html[data-mood="partner"] .ping-mid { color: #FDE68A; border-color: var(--border-primary); background: rgba(245, 158, 11, 0.15); }
+html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: var(--border-primary); background: rgba(239, 68, 68, 0.15); }
 
 /* Vector SVG Action Buttons (+30% Rounded Rectangle Radius, Invisible Borders) */
 .icon-btn {
@@ -443,26 +450,18 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
-/* Main Stage: 80% Avatar Stage + Upper-Left Action Toolbar + 25%-30% Right Chat Dock */
-.main-stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  overflow: hidden;
-}
-
+/* Clean Non-Overlapping CSS Grid Columns (Upper-Left Toolbar | Center Stage + Transcript | Right Chat + Input) */
 .left-action-toolbar {
-  position: fixed;
-  left: 16px;
-  top: 16px;
-  transform: none;
+  grid-area: toolbar;
+  align-self: start;
+  justify-self: center;
+  position: relative;
   z-index: 25;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
-  padding: 9px 7px;
+  padding: 10px 8px;
   background: var(--bg-panel);
   border: 1px solid var(--border-primary);
   border-radius: 20px;
@@ -482,30 +481,22 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
   box-shadow: 0 8px 24px var(--accent-soft);
 }
 
-/* 80% Prominent Avatar Canvas Stage */
+/* Center Column: Avatar Stage (~80% height) + Live Transcript Underneath */
 .left-panel {
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 80%;
-  padding: 10px 16px 10px 72px;
-  gap: 8px;
-  z-index: 1;
+  grid-area: center;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  gap: 10px;
 }
 
-/* Right Compact Chat Dock (25% - 30% width, positioned clear of Tuin's centered face) */
+/* Right Column: Dedicated Chat History + 8-Line Input Box (Never Overlaps Center Stage) */
 .right-panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 27.5%;
-  min-width: 280px;
-  max-width: 30%;
-  z-index: 15;
-  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
-  backdrop-filter: blur(12px);
+  grid-area: right;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-panel);
 }
 
 .panel-subtitle { font-size: 12.5px; font-style: italic; color: var(--text-muted); }
@@ -660,14 +651,15 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
   50% { transform: scale(1.01) translateY(-1.5px); }
 }
 
-/* Live Transcript with Vertical Right-Side Voice Controls Dock */
+/* Live Transcript with Unclipped Vertical Right-Side Voice Controls Dock */
 .caption-card {
   position: relative;
   z-index: 5;
   background: var(--bg-tint);
   border: 1px solid var(--border-primary);
   border-radius: 14px;
-  padding: 8px 12px;
+  min-height: 96px;
+  padding: 10px 14px;
   flex-shrink: 0;
   display: flex;
   flex-direction: row;
@@ -685,7 +677,7 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
 }
 
 .caption-label { font-size: 11.5px; font-weight: 600; color: var(--text-accent); margin-bottom: 3px; }
-.caption-words { min-height: 40px; max-height: 64px; overflow-y: auto; text-align: left; font-size: 14px; font-weight: 500; line-height: 1.45; }
+.caption-words { min-height: 40px; max-height: 68px; overflow-y: auto; text-align: left; font-size: 14px; font-weight: 500; line-height: 1.45; }
 .word-spoken { color: var(--text-accent); }
 .word-current { color: var(--accent); font-weight: 700; text-decoration: underline; }
 .word-upcoming { color: var(--text-muted); }
@@ -695,14 +687,15 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
   background: var(--bg-card);
   border: 1px solid var(--border-primary);
   border-radius: 14px;
-  padding: 6px 10px;
-  min-width: 172px;
+  padding: 8px 12px;
+  flex: 0 0 auto;
+  min-width: 196px;
+  max-width: 240px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  flex-shrink: 0;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -733,11 +726,11 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
 .dual-viz-bar[data-state="tuin"] .viz-state-dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 
 .viz-bars { display: flex; align-items: center; gap: 3.5px; height: 22px; }
-.viz-bar { width: 3.5px; height: 5px; border-radius: 4px; background: var(--border-primary); transition: height 0.06s ease, background-color 0.15s ease; }
+.viz-bar { width: 3.5px; height: 5px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 32%, transparent); transition: height 0.06s ease, background-color 0.15s ease; }
 .dual-viz-bar[data-state="mic"] .viz-bar,
 .dual-viz-bar[data-state="tuin"] .viz-bar { background: var(--accent); }
 
-.viz-state-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 144px; text-align: center; }
+.viz-state-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; text-align: center; }
 
 /* Right Panel & Drag-Drop */
 .right-panel { padding: 10px; gap: 8px; }
@@ -1339,26 +1332,25 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
 }
 
 @media (max-width: 920px) {
-  .top-header { padding-left: 14px; }
-  .main-stage { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+    gap: 8px;
+  }
+  .top-header { padding: 6px 14px; }
   .left-action-toolbar {
-    position: static;
-    transform: none;
+    align-self: stretch;
     flex-direction: row;
     align-items: center;
     justify-content: center;
   }
   .caption-card { flex-direction: column; }
-  .dual-viz-bar { min-width: 0; }
-  .left-panel,
-  .right-panel {
-    position: static;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-  }
-  .left-panel { min-height: 320px; padding: 10px; }
-  .right-panel { flex: 1; min-height: 360px; }
+  .dual-viz-bar { min-width: 0; max-width: none; }
+  .left-panel { min-height: 360px; }
+  .right-panel { flex: 1; min-height: 380px; }
 }
 
 @media (max-width: 560px) {
