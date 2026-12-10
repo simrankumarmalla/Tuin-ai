@@ -448,7 +448,12 @@
 
   function getWatchdogMs() {
     const val = Number(window.TUIN_WATCHDOG_MS);
-    return Number.isFinite(val) && val >= 50 ? val : 50000;
+    return Number.isFinite(val) && val >= 50 ? val : 30000;
+  }
+
+  function getSpeakTimeoutMs() {
+    const val = Number(window.TUIN_WATCHDOG_MS);
+    return Number.isFinite(val) && val >= 50 ? val : 15000;
   }
 
   function getSpeakingWatchdogMs() {
@@ -516,20 +521,25 @@
     turnQueueTail = Promise.resolve();
   }
 
-  async function authFetchWithTimeout(url, options = {}, timeoutMs = getWatchdogMs()) {
+  async function authFetchWithTimeout(url, options = {}, timeoutMs = getWatchdogMs(), { trackAsTurn = true } = {}) {
     const controller = new AbortController();
-    activeTurnAbortController = controller;
+    if (trackAsTurn) {
+      activeTurnAbortController = controller;
+    }
     const timer = setTimeout(() => controller.abort(createAbortError("Request timed out")), timeoutMs);
     try {
       return await authFetch(url, Object.assign({}, options, { signal: controller.signal }));
     } finally {
       clearTimeout(timer);
-      if (activeTurnAbortController === controller) activeTurnAbortController = null;
+      if (trackAsTurn && activeTurnAbortController === controller) activeTurnAbortController = null;
     }
   }
 
+  const pendingPrefetchedBlobUrls = new Set();
+
   function revokeActiveBlobUrl() {
     if (activeAudioBlobUrl) {
+      pendingPrefetchedBlobUrls.delete(activeAudioBlobUrl);
       try {
         URL.revokeObjectURL(activeAudioBlobUrl);
         blobRevokeCount += 1;
@@ -540,6 +550,16 @@
       try { activeAudioCleanup(); } catch {}
       activeAudioCleanup = null;
     }
+  }
+
+  function revokeAllPrefetchedBlobUrls() {
+    for (const url of Array.from(pendingPrefetchedBlobUrls)) {
+      try {
+        URL.revokeObjectURL(url);
+        blobRevokeCount += 1;
+      } catch {}
+    }
+    pendingPrefetchedBlobUrls.clear();
   }
 
   // Calibrated Live Voice VAD State
@@ -994,6 +1014,7 @@
       currentAudio = null;
     }
     revokeActiveBlobUrl();
+    revokeAllPrefetchedBlobUrls();
     if (speechSimRaf) {
       cancelAnimationFrame(speechSimRaf);
       speechSimRaf = null;
@@ -1131,54 +1152,42 @@
     requestAnimationFrame(pumpAnalyser);
   }
 
-  async function playVoiceReply(
-    text,
-    audioBase64 = null,
-    audioMime = "audio/wav",
-    serverTtsFallback = false
-  ) {
-    if (isMuted || !text) return;
-    stopSpeaking();
-    const myEpoch = speechEpoch;
+  function splitClientSentences(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return [];
+    return clean
+      .split(/(?<=[.!?।])\s+|\r?\n+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
 
-    activeSpokenText = String(text || "").trim();
-    activeCaptionWords = activeSpokenText.split(/\s+/).filter(Boolean);
-    renderCaptions(activeCaptionWords, 0);
-
-    let b64 = audioBase64;
-    if (!b64 && !serverTtsFallback) {
-      try {
-        const res = await authFetchWithTimeout("/api/speak", {
+  async function fetchSpeakBlobUrl(sentenceText, expectedEpoch) {
+    if (!sentenceText || expectedEpoch !== speechEpoch) return null;
+    try {
+      const res = await authFetchWithTimeout(
+        "/api/speak",
+        {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text }),
-        });
-        if (myEpoch !== speechEpoch) return;
-        if (res.ok && res.headers.get("Content-Type")?.includes("audio")) {
-          const blob = await res.blob();
-          if (myEpoch !== speechEpoch) return;
-          const objUrl = URL.createObjectURL(blob);
-          activeAudioBlobUrl = objUrl;
-          await playAudioUrl(objUrl, null, text, myEpoch);
-          return;
-        }
-      } catch {}
-    }
+          body: JSON.stringify({ text: sentenceText }),
+        },
+        getSpeakTimeoutMs(),
+        { trackAsTurn: false }
+      );
+      if (expectedEpoch !== speechEpoch) return null;
+      if (res.ok && res.headers.get("Content-Type")?.includes("audio")) {
+        const blob = await res.blob();
+        if (expectedEpoch !== speechEpoch) return null;
+        const objUrl = URL.createObjectURL(blob);
+        pendingPrefetchedBlobUrls.add(objUrl);
+        return objUrl;
+      }
+    } catch {}
+    return null;
+  }
 
-    if (myEpoch !== speechEpoch) return;
-
-    if (b64) {
-      const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(audioMime))
-        ? audioMime
-        : "audio/wav";
-      const objUrl = base64ToBlobUrl(b64, mime);
-      activeAudioBlobUrl = objUrl;
-      await playAudioUrl(objUrl, null, text, myEpoch);
-      return;
-    }
-
-    if (myEpoch !== speechEpoch) return;
-
+  async function speakWithBrowserTts(text, myEpoch) {
+    if (myEpoch !== speechEpoch || !text) return;
     if ("speechSynthesis" in window) {
       await new Promise((resolve) => {
         activeSpeechResolve = resolve;
@@ -1237,10 +1246,91 @@
     }
   }
 
-  async function playAudioUrl(url, onCleanup = null, spokenText = "", expectedEpoch = speechEpoch) {
+  async function playVoiceReply(
+    text,
+    audioBase64 = null,
+    audioMime = "audio/wav",
+    serverTtsFallback = false,
+    remainingSentences = []
+  ) {
+    if (isMuted || !text) return;
+    stopSpeaking();
+    const myEpoch = speechEpoch;
+
+    activeSpokenText = String(text || "").trim();
+    activeCaptionWords = activeSpokenText.split(/\s+/).filter(Boolean);
+    renderCaptions(activeCaptionWords, 0);
+
+    const extraSentences = Array.isArray(remainingSentences)
+      ? remainingSentences.map((s) => String(s || "").trim()).filter(Boolean)
+      : [];
+
+    if (audioBase64) {
+      const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(audioMime))
+        ? audioMime
+        : "audio/wav";
+      const objUrl = base64ToBlobUrl(audioBase64, mime);
+      activeAudioBlobUrl = objUrl;
+
+      // Immediately pre-fetch sentences 2..N in parallel while sentence 1 starts playing
+      const remainingTasks = extraSentences.map((s) => fetchSpeakBlobUrl(s, myEpoch));
+      await playAudioUrl(objUrl, null, text, myEpoch, {
+        isFinalInQueue: remainingTasks.length === 0,
+      });
+
+      for (let i = 0; i < remainingTasks.length; i++) {
+        if (myEpoch !== speechEpoch) return;
+        const nextUrl = await remainingTasks[i];
+        if (myEpoch !== speechEpoch) return;
+        if (!nextUrl) {
+          await speakWithBrowserTts(extraSentences.slice(i).join(" "), myEpoch);
+          return;
+        }
+        activeAudioBlobUrl = nextUrl;
+        await playAudioUrl(nextUrl, null, extraSentences[i], myEpoch, {
+          isFinalInQueue: i === remainingTasks.length - 1,
+        });
+      }
+      return;
+    }
+
+    if (myEpoch !== speechEpoch) return;
+
+    if (!serverTtsFallback) {
+      const sentences = splitClientSentences(text);
+      if (sentences.length > 0) {
+        const chunkTasks = sentences.map((s) => fetchSpeakBlobUrl(s, myEpoch));
+        for (let i = 0; i < chunkTasks.length; i++) {
+          if (myEpoch !== speechEpoch) return;
+          const url = await chunkTasks[i];
+          if (myEpoch !== speechEpoch) return;
+          if (!url) {
+            await speakWithBrowserTts(sentences.slice(i).join(" "), myEpoch);
+            return;
+          }
+          activeAudioBlobUrl = url;
+          await playAudioUrl(url, null, sentences[i], myEpoch, {
+            isFinalInQueue: i === chunkTasks.length - 1,
+          });
+        }
+        return;
+      }
+    }
+
+    await speakWithBrowserTts(text, myEpoch);
+  }
+
+  async function playAudioUrl(
+    url,
+    onCleanup = null,
+    spokenText = "",
+    expectedEpoch = speechEpoch,
+    { isFinalInQueue = true } = {}
+  ) {
     await ensureAudioUnlocked();
     if (expectedEpoch !== speechEpoch) {
       if (url && url.startsWith("blob:")) {
+        pendingPrefetchedBlobUrls.delete(url);
         try { URL.revokeObjectURL(url); blobRevokeCount += 1; } catch {}
       }
       return;
@@ -1280,6 +1370,30 @@
         }
       } catch {}
 
+      const finishChunkOrTurn = () => {
+        if (isFinalInQueue) {
+          stopSpeaking();
+          return;
+        }
+        clearSpeakingWatchdog();
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch {}
+        if (currentAudio === audio) currentAudio = null;
+        if (!activeAudioBlobUrl && url && url.startsWith("blob:")) {
+          activeAudioBlobUrl = url;
+        }
+        revokeActiveBlobUrl();
+        window.TuinLipSync?.stop();
+        window.tuinAudioLevel = 0;
+        window.tuinAvatar?.setSpeaking(false);
+        if (activeSpeechResolve === resolve) {
+          activeSpeechResolve = null;
+          try { resolve(); } catch {}
+        }
+      };
+
       let started = false;
       const startPlayback = () => {
         if (started || currentAudio !== audio || expectedEpoch !== speechEpoch) return;
@@ -1287,7 +1401,7 @@
         audio.play().catch((err) => {
           if (currentAudio !== audio || expectedEpoch !== speechEpoch) return;
           lastAudioEvent = `play_catch:${err?.name || ""}:${err?.message || ""}`;
-          stopSpeaking();
+          finishChunkOrTurn();
         });
       };
 
@@ -1314,12 +1428,12 @@
       audio.onended = () => {
         if (currentAudio !== audio || expectedEpoch !== speechEpoch) return;
         lastAudioEvent = `onended:t=${audio.currentTime}`;
-        stopSpeaking();
+        finishChunkOrTurn();
       };
       audio.onerror = () => {
         if (currentAudio !== audio || expectedEpoch !== speechEpoch) return;
         lastAudioEvent = `onerror:code=${audio.error?.code || ""}`;
-        stopSpeaking();
+        finishChunkOrTurn();
       };
 
       if (audio.readyState >= 2) {
@@ -1416,6 +1530,13 @@
 
     enqueueTurn(async () => {
       pushThinking(1);
+      let thinkingReleased = false;
+      const releaseThinking = () => {
+        if (!thinkingReleased) {
+          thinkingReleased = true;
+          pushThinking(-1);
+        }
+      };
       try {
         const res = await authFetchWithTimeout("/api/chat", {
           method: "POST",
@@ -1426,9 +1547,9 @@
             attachment: att,
             speak: !isMuted,
           }),
-        });
+        }, getWatchdogMs());
         const data = await res.json();
-        pushThinking(-1);
+        releaseThinking();
         const reply = data.reply || "I am right here with you, jaan.";
         addChatBubble("TUIN", reply, true, null, null, { mode: turnMood });
         if (!isMuted && turnMood === currentMood) {
@@ -1436,18 +1557,21 @@
             reply,
             data.audioBase64 || null,
             data.audioMime || "audio/wav",
-            data.audioFallback === true
+            data.audioFallback === true,
+            Array.isArray(data.remainingSentences) ? data.remainingSentences : []
           );
         } else {
           setTuinStatus(handsFreeActive ? "Listening" : "Online");
         }
       } catch (err) {
-        pushThinking(-1);
+        releaseThinking();
         const msg = isTimeoutOrAbortError(err)
           ? "Response took too long, jaan. Ready for your next message!"
           : `Something went wrong: ${err.message}`;
         addChatBubble("TUIN", msg, true, null, null, { mode: turnMood });
         setTuinStatus(handsFreeActive ? "Listening" : "Online");
+      } finally {
+        releaseThinking();
       }
     });
   }
@@ -1733,6 +1857,13 @@
 
     enqueueTurn(async () => {
       pushThinking(1);
+      let thinkingReleased = false;
+      const releaseThinking = () => {
+        if (!thinkingReleased) {
+          thinkingReleased = true;
+          pushThinking(-1);
+        }
+      };
       try {
         const b64 = await blobToBase64(blob);
         const res = await authFetchWithTimeout("/api/voice-chat", {
@@ -1744,9 +1875,9 @@
             mimeType: blob.type || "audio/webm",
             speak: !isMuted,
           }),
-        });
+        }, getWatchdogMs());
         const data = await res.json();
-        pushThinking(-1);
+        releaseThinking();
 
         if (data.silence && !forceSend) {
           return;
@@ -1763,16 +1894,18 @@
             reply,
             data.audioBase64 || null,
             data.audioMime || "audio/wav",
-            data.audioFallback === true
+            data.audioFallback === true,
+            Array.isArray(data.remainingSentences) ? data.remainingSentences : []
           );
         }
       } catch (err) {
-        pushThinking(-1);
+        releaseThinking();
         const msg = isTimeoutOrAbortError(err)
           ? "Voice link timed out, jaan. Listening again!"
           : `Voice chat notice: ${err.message}`;
         addChatBubble("TUIN", msg, true, null, null, { mode: turnMood });
       } finally {
+        releaseThinking();
         clearListeningWatchdog();
         isProcessingVoiceTurn = false;
         if (handsFreeActive && !micPausedByUser) {

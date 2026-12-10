@@ -503,9 +503,30 @@ class TuinBrain {
     ];
   }
 
+  _getLlmTimeoutMs() {
+    const val = parseInt(process.env.TUIN_LLM_TIMEOUT_MS || "", 10);
+    return Number.isFinite(val) && val >= 50 ? val : 25000;
+  }
+
+  _getLlmRetryDelayMs() {
+    const val = parseInt(process.env.TUIN_LLM_RETRY_DELAY_MS || "", 10);
+    return Number.isFinite(val) && val >= 0 ? val : 600;
+  }
+
+  _isRetryableLlmError(err) {
+    if (!err) return false;
+    if (err.code === "SPEND_CAP_REACHED") return false;
+    if (err.name === "TimeoutError" || err.name === "AbortError") return true;
+    if ([429, 502, 503, 504, 500].includes(err.status)) return true;
+    const msg = String(err.message || "").toLowerCase();
+    return msg.includes("fetch failed") || msg.includes("etimedout") || msg.includes("econnreset") || msg.includes("socket");
+  }
+
   async _callGemini(model, contents, systemInstruction, { omitTools = false } = {}) {
     const spend = this._consumeSpendQuota();
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
+    const apiKey = (this.apiKey || process.env.GEMINI_API_KEY || "").trim();
+    const baseUrl = (process.env.TUIN_GEMINI_BASE_URL || "").trim().replace(/\/+$/, "") || "https://generativelanguage.googleapis.com";
+    const url = `${baseUrl}/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const body = {
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents,
@@ -517,17 +538,34 @@ class TuinBrain {
     if (!omitTools) {
       body.tools = [{ functionDeclarations: TOOL_DECLARATIONS }];
     }
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!res.ok) {
-      const errTxt = await res.text().catch(() => "");
-      throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 200)}`);
+
+    const maxAttempts = 2; // Initial call + 1 fast 600ms retry on transient timeout/429/503
+    let lastErr = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(this._getLlmTimeoutMs()),
+        });
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => "");
+          const err = new Error(`HTTP ${res.status}: ${errTxt.slice(0, 200)}`);
+          err.status = res.status;
+          throw err;
+        }
+        return await res.json();
+      } catch (err) {
+        lastErr = err;
+        if (attempt < maxAttempts - 1 && this._isRetryableLlmError(err)) {
+          await new Promise((r) => setTimeout(r, this._getLlmRetryDelayMs()));
+          continue;
+        }
+        throw err;
+      }
     }
-    return res.json();
+    throw lastErr;
   }
 
   async ask(userText, attachment = null) {

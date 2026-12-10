@@ -289,6 +289,38 @@ async function synthesizeInlineSpeech(text, timeoutMs = 20000) {
   });
 }
 
+/** Synthesize only the first sentence inline (~1-2s latency) and return remaining sentences for parallel client pre-fetch. */
+async function prepareFirstSentenceVoice(replyText, shouldSpeak) {
+  let audioBase64 = null;
+  let audioMime = null;
+  let audioFallback = false;
+  let engine = voice.getActiveVoiceEngine();
+  let remainingSentences = [];
+
+  if (!shouldSpeak || !replyText) {
+    return { audioBase64, audioMime, audioFallback, engine, remainingSentences };
+  }
+
+  const sentences = typeof voice.splitSentencesForSpeech === "function"
+    ? voice.splitSentencesForSpeech(replyText)
+    : [replyText];
+  const firstSentence = sentences[0] || "";
+  remainingSentences = sentences.slice(1);
+
+  if (firstSentence) {
+    const tts = await synthesizeInlineSpeech(firstSentence, 14000);
+    engine = tts.engine;
+    audioFallback = !tts.buffer;
+    if (tts.buffer) {
+      audioBase64 = tts.buffer.toString("base64");
+      audioMime = tts.mime;
+    } else {
+      remainingSentences = [];
+    }
+  }
+  return { audioBase64, audioMime, audioFallback, engine, remainingSentences };
+}
+
 async function updatePingOnce() {
   if (_pingInFlight) return _lastPingMs;
   _pingInFlight = true;
@@ -735,31 +767,20 @@ async function handleRequest(req, res) {
       const prompt = userText || `Please review this attached file: ${attachment?.name || "file"}`;
       const reply = await runWithTimeout(
         brain.ask(prompt, attachment),
-        25000,
-        "AI response timed out after 25s"
+        32000,
+        "AI response timed out after 32s"
       ).catch((err) => {
         console.warn("[Server /api/chat recovery]", err.message);
         return "Jaan, the connection took a little longer than usual. Please send that once more!";
       });
-      let audioBase64 = null;
-      let audioMime = null;
-      let audioFallback = false;
-      let engine = voice.getActiveVoiceEngine();
-      if (shouldSpeak) {
-        const tts = await synthesizeInlineSpeech(reply, 20000);
-        engine = tts.engine;
-        audioFallback = !tts.buffer;
-        if (tts.buffer) {
-          audioBase64 = tts.buffer.toString("base64");
-          audioMime = tts.mime;
-        }
-      }
+      const vData = await prepareFirstSentenceVoice(reply, shouldSpeak);
       return sendJson(res, 200, {
         reply,
-        audioBase64,
-        audioMime,
-        audioFallback,
-        voiceEngine: engine,
+        audioBase64: vData.audioBase64,
+        audioMime: vData.audioMime,
+        audioFallback: vData.audioFallback,
+        remainingSentences: vData.remainingSentences,
+        voiceEngine: vData.engine,
         model: brain.currentModel,
         mood: brain.mood,
       });
@@ -791,8 +812,8 @@ async function handleRequest(req, res) {
       }
       const resData = await runWithTimeout(
         brain.askAudio(audioBase64, mimeType),
-        25000,
-        "Voice request timed out after 25s"
+        32000,
+        "Voice request timed out after 32s"
       ).catch((err) => {
         console.warn("[Server /api/voice-chat recovery]", err.message);
         return {
@@ -804,27 +825,16 @@ async function handleRequest(req, res) {
       if (resData.silence) {
         return sendJson(res, 200, { silence: true });
       }
-      let ttsAudio = null;
-      let audioMime = null;
-      let audioFallback = false;
-      let engine = voice.getActiveVoiceEngine();
-      if (shouldSpeak && resData.reply) {
-        const tts = await synthesizeInlineSpeech(resData.reply, 20000);
-        engine = tts.engine;
-        audioFallback = !tts.buffer;
-        if (tts.buffer) {
-          ttsAudio = tts.buffer.toString("base64");
-          audioMime = tts.mime;
-        }
-      }
+      const vData = await prepareFirstSentenceVoice(resData.reply, shouldSpeak);
       return sendJson(res, 200, {
         silence: false,
         heard: resData.heard,
         reply: resData.reply,
-        audioBase64: ttsAudio,
-        audioMime,
-        audioFallback,
-        voiceEngine: engine,
+        audioBase64: vData.audioBase64,
+        audioMime: vData.audioMime,
+        audioFallback: vData.audioFallback,
+        remainingSentences: vData.remainingSentences,
+        voiceEngine: vData.engine,
         model: brain.currentModel,
       });
     } catch (err) {

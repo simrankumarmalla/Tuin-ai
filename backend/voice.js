@@ -210,26 +210,64 @@ function trimSpeechToSentenceBoundary(text, maxChars = 1600) {
   return (lastSpace > 0 ? slice.slice(0, lastSpace) : slice).trim();
 }
 
-function getSarvamTimeoutMs(attemptIndex = 0) {
+function getSarvamCloneUrl() {
+  return String(process.env.TUIN_SARVAM_URL || "").trim() || "https://api.sarvam.ai/voices/clone";
+}
+
+function getSarvamTimeoutMs() {
   const configured = parseInt(process.env.TUIN_SARVAM_TIMEOUT_MS || "", 10);
   if (Number.isFinite(configured) && configured >= 50) {
     return configured;
   }
-  return attemptIndex === 0 ? 22000 : 28000;
+  return 12000;
+}
+
+function getSarvamRetryDelayMs() {
+  const configured = parseInt(process.env.TUIN_SARVAM_RETRY_DELAY_MS || "", 10);
+  if (Number.isFinite(configured) && configured >= 0) {
+    return configured;
+  }
+  return 300;
+}
+
+function splitSentencesForSpeech(text, maxSentenceLen = 280) {
+  const cleaned = trimSpeechToSentenceBoundary(cleanTextForSpeech(text), 1600);
+  if (!cleaned) return [];
+  const rawParts = cleaned
+    .split(/(?<=[.!?।])\s+|\r?\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const sentences = [];
+  for (const part of rawParts) {
+    if (part.length <= maxSentenceLen) {
+      sentences.push(part);
+    } else {
+      for (const piece of splitTextForSarvam(part, maxSentenceLen)) {
+        sentences.push(piece);
+      }
+    }
+  }
+  return sentences;
 }
 
 function isRetryableSarvamError(err) {
   if (!err) return false;
+  if (err.status === 401 || err.status === 402 || err.status === 403 || err.status === 400) {
+    return false;
+  }
   if (err.name === "TimeoutError" || err.name === "AbortError") return true;
-  if (err.status === 429 || (typeof err.status === "number" && err.status >= 500)) return true;
+  if (err.status === 429 || err.status === 502 || err.status === 503 || err.status === 504 || err.status >= 500) {
+    return true;
+  }
   const msg = String(err.message || "").toLowerCase();
   return msg.includes("fetch failed") || msg.includes("econnreset") || msg.includes("socket") || msg.includes("etimedout");
 }
 
 async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
-  const maxAttempts = 3;
+  const maxAttempts = 2; // Initial try + 1 fast 300ms retry on transient/502/503/504/timeout errors
   const sampleRate = String(process.env.TUIN_SARVAM_SAMPLE_RATE || "48000").trim() || "48000";
   const pace = String(process.env.TUIN_SARVAM_PACE || "1.0").trim() || "1.0";
+  const endpoint = getSarvamCloneUrl();
   let lastErr = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const form = new FormData();
@@ -242,14 +280,14 @@ async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
     form.append("enable_vad", "true");
     form.append("enable_text_normalization", "true");
     try {
-      const res = await fetch("https://api.sarvam.ai/voices/clone", {
+      // Omit Connection: close so Node's fetch HTTP/TLS keep-alive pool reuses connections across sentences
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: {
           "api-subscription-key": apiKey,
-          Connection: "close",
         },
         body: form,
-        signal: AbortSignal.timeout(getSarvamTimeoutMs(attempt)),
+        signal: AbortSignal.timeout(getSarvamTimeoutMs()),
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
@@ -263,7 +301,7 @@ async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
     } catch (err) {
       lastErr = err;
       if (attempt < maxAttempts - 1 && isRetryableSarvamError(err)) {
-        await sleepMs(450 * (attempt + 1));
+        await sleepMs(getSarvamRetryDelayMs());
         continue;
       }
       throw err;
@@ -272,34 +310,36 @@ async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
   throw lastErr;
 }
 
-async function synthesizeSpeech(text) {
-  const clean = trimSpeechToSentenceBoundary(cleanTextForSpeech(text), 1600);
-  if (!clean) return { buffer: null, mime: null, engine: getActiveVoiceEngine() };
-
+function getValidatedSarvamConfig() {
   const provider = String(process.env.TUIN_TTS_PROVIDER || "sarvam").trim().toLowerCase();
   if (provider !== "sarvam") {
-    return fallbackToLocalSpeech(`provider '${provider}' is not supported`);
+    return { ok: false, reason: `provider '${provider}' is not supported` };
   }
-
   const apiKey = String(process.env.SARVAM_API_KEY || "").trim();
   const voiceId = String(process.env.TUIN_VOICE_ID || "").trim();
   if (!apiKey || !voiceId) {
-    const missing = [
-      !apiKey && "SARVAM_API_KEY",
-      !voiceId && "TUIN_VOICE_ID",
-    ].filter(Boolean).join(" and ");
-    return fallbackToLocalSpeech(`${missing} is not configured`);
+    const missing = [!apiKey && "SARVAM_API_KEY", !voiceId && "TUIN_VOICE_ID"].filter(Boolean).join(" and ");
+    return { ok: false, reason: `${missing} is not configured` };
+  }
+  return { ok: true, apiKey, voiceId };
+}
+
+async function synthesizeSpeech(text) {
+  const sentences = splitSentencesForSpeech(text);
+  if (!sentences.length) return { buffer: null, mime: null, engine: getActiveVoiceEngine() };
+
+  const cfg = getValidatedSarvamConfig();
+  if (!cfg.ok) {
+    return fallbackToLocalSpeech(cfg.reason);
   }
 
   try {
-    // Keep normal replies in 1 cohesive generation (<= 850 chars) so prosody stays smooth without mid-reply breaks
-    const chunks = splitTextForSarvam(clean, 850);
-    const parts = new Array(chunks.length);
+    const parts = new Array(sentences.length);
     let mime = "audio/wav";
-    // Bounded concurrency (2 chunks at a time) avoids long sequential stalls and burst 429s
-    for (let i = 0; i < chunks.length; i += 2) {
-      const batch = chunks.slice(i, i + 2).map((chunk, offset) =>
-        synthesizeSarvamChunk(chunk, apiKey, voiceId).then((res) => {
+    // Bounded parallel synthesis across sentences (reuse keep-alive connections)
+    for (let i = 0; i < sentences.length; i += 3) {
+      const batch = sentences.slice(i, i + 3).map((chunk, offset) =>
+        synthesizeSarvamChunk(chunk, cfg.apiKey, cfg.voiceId).then((res) => {
           parts[i + offset] = res.buffer;
           if (res.mime) mime = res.mime;
         })
@@ -317,41 +357,71 @@ async function synthesizeSpeech(text) {
   }
 }
 
-async function speakToSpeakers(text) {
+async function playTerminalAudioBuffer(buffer, mime) {
+  const extension = mime === "audio/wav" ? "wav" : "mp3";
+  const tmpFile = path.join(os.tmpdir(), `tuin_term_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${extension}`);
+  fs.writeFileSync(tmpFile, buffer);
+  const escaped = tmpFile.replace(/'/g, "''");
+  const psScript = [
+    "Add-Type -AssemblyName PresentationCore",
+    "$p = New-Object System.Windows.Media.MediaPlayer",
+    `$p.Open([Uri]'${escaped}')`,
+    "$t = 0; while (-not $p.NaturalDuration.HasTimeSpan -and $t -lt 60) { Start-Sleep -Milliseconds 50; $t++ }",
+    "$p.Play()",
+    "$dur = if ($p.NaturalDuration.HasTimeSpan) { [int][Math]::Ceiling($p.NaturalDuration.TimeSpan.TotalMilliseconds) } else { 4000 }",
+    "Start-Sleep -Milliseconds ($dur + 180)",
+    "$p.Close()",
+  ].join("; ");
+  try {
+    await execFileTracked("powershell", ["-NoProfile", "-Command", psScript], { timeout: 60000 });
+  } catch {}
+  try {
+    fs.unlinkSync(tmpFile);
+  } catch {}
+}
+
+async function playTerminalSapiFallback(text) {
   const clean = cleanTextForSpeech(text);
-  if (!clean || _isMuted) return;
+  if (!clean) return;
+  const safeText = clean.replace(/'/g, "''");
+  const sapiScript = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak('${safeText}')`;
+  await execFileTracked("powershell", ["-NoProfile", "-Command", sapiScript], { timeout: 30000 }).catch(() => {});
+}
+
+async function speakToSpeakers(text) {
+  const sentences = splitSentencesForSpeech(text);
+  if (!sentences.length || _isMuted) return;
 
   _isSpeakingNow = true;
   try {
-    const tts = await synthesizeSpeech(clean);
-    if (tts.buffer) {
-      const extension = tts.mime === "audio/wav" ? "wav" : "mp3";
-      const tmpFile = path.join(os.tmpdir(), `tuin_term_${Date.now()}.${extension}`);
-      fs.writeFileSync(tmpFile, tts.buffer);
-      const escaped = tmpFile.replace(/'/g, "''");
-      const psScript = [
-        "Add-Type -AssemblyName PresentationCore",
-        "$p = New-Object System.Windows.Media.MediaPlayer",
-        `$p.Open([Uri]'${escaped}')`,
-        "$t = 0; while (-not $p.NaturalDuration.HasTimeSpan -and $t -lt 60) { Start-Sleep -Milliseconds 50; $t++ }",
-        "$p.Play()",
-        "$dur = if ($p.NaturalDuration.HasTimeSpan) { [int][Math]::Ceiling($p.NaturalDuration.TimeSpan.TotalMilliseconds) } else { 4000 }",
-        "Start-Sleep -Milliseconds ($dur + 180)",
-        "$p.Close()",
-      ].join("; ");
-      try {
-        await execFileTracked("powershell", ["-NoProfile", "-Command", psScript], { timeout: 60000 });
-      } catch {}
-      try {
-        fs.unlinkSync(tmpFile);
-      } catch {}
+    const cfg = getValidatedSarvamConfig();
+    if (!cfg.ok) {
+      fallbackToLocalSpeech(cfg.reason);
+      await playTerminalSapiFallback(sentences.join(" "));
       return;
     }
 
-    // Offline SAPI fallback
-    const safeText = clean.replace(/'/g, "''");
-    const sapiScript = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak('${safeText}')`;
-    await execFileTracked("powershell", ["-NoProfile", "-Command", sapiScript], { timeout: 30000 }).catch(() => {});
+    // Pipeline: fire synthesis tasks concurrently so sentence 1 plays as soon as ready while sentences 2..N pre-fetch
+    const sentenceTasks = sentences.map((sentence) =>
+      synthesizeSarvamChunk(sentence, cfg.apiKey, cfg.voiceId)
+        .then((res) => ({ ok: true, res }))
+        .catch((err) => ({ ok: false, err }))
+    );
+
+    for (let i = 0; i < sentenceTasks.length; i++) {
+      if (_isMuted) break;
+      const outcome = await sentenceTasks[i];
+      if (!outcome.ok || !outcome.res?.buffer) {
+        const reason = outcome.err?.name === "TimeoutError" || outcome.err?.name === "AbortError"
+          ? "request timed out"
+          : `request failed (${outcome.err?.message || "unknown error"})`;
+        fallbackToLocalSpeech(reason);
+        await playTerminalSapiFallback(sentences.slice(i).join(" "));
+        break;
+      }
+      _lastSarvamFailed = false;
+      await playTerminalAudioBuffer(outcome.res.buffer, outcome.res.mime);
+    }
   } finally {
     _isSpeakingNow = false;
   }
@@ -394,6 +464,8 @@ module.exports = {
   isSpeakingNow,
   stopTerminalAudioAndMic,
   cleanTextForSpeech,
+  splitSentencesForSpeech,
+  synthesizeSarvamChunk,
   synthesizeSpeech,
   speakToSpeakers,
   listenTerminalMic,
