@@ -666,14 +666,22 @@ async function handleRequest(req, res) {
   }
 
   if (pathname === "/api/history" && req.method === "GET") {
-    const convs = await memory.getRecentConversations(8);
+    const rawMood = urlObj.searchParams.get("mood");
+    const filterMood = rawMood === "study" || rawMood === "partner" ? rawMood : null;
+    const convs = await memory.getRecentConversations(24, filterMood);
     const items = (convs || []).map((c) => ({
       role: c.role,
       content: c.content,
+      mood: filterMood || (c.session_id === "partner_session" ? "partner" : "study"),
       time: memory.formatLocalTimestamp(c.created_at),
       createdAt: c.created_at || null,
     }));
-    return sendJson(res, 200, { items });
+    const lastUser = [...items].reverse().find((c) => c.role === "user") || null;
+    return sendJson(res, 200, {
+      items,
+      mood: filterMood || brain.mood,
+      lastUserMessage: lastUser ? lastUser.content : "",
+    });
   }
 
   if (pathname === "/api/chat" && req.method === "POST") {
@@ -688,6 +696,9 @@ async function handleRequest(req, res) {
     }
     try {
       const body = await readJsonBody(req);
+      if (body.mood) {
+        brain.setMood(body.mood);
+      }
       const userText = String(body.text || "").trim();
       const attachment = body.attachment || null;
       const attCheck = validateAttachmentPayload(attachment);
@@ -699,7 +710,13 @@ async function handleRequest(req, res) {
         return sendJson(res, 400, { error: "Empty message" });
       }
       const prompt = userText || `Please review this attached file: ${attachment?.name || "file"}`;
-      const reply = await brain.ask(prompt, attachment);
+      const askTimeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("AI response timed out after 20s")), 20000)
+      );
+      const reply = await Promise.race([brain.ask(prompt, attachment), askTimeout]).catch((err) => {
+        console.warn("[Server /api/chat recovery]", err.message);
+        return "Jaan, the connection took a little longer than 20 seconds. Please send that once more!";
+      });
       let audioBase64 = null;
       let audioMime = null;
       let audioFallback = false;
@@ -739,13 +756,26 @@ async function handleRequest(req, res) {
     }
     try {
       const body = await readJsonBody(req);
+      if (body.mood) {
+        brain.setMood(body.mood);
+      }
       const audioBase64 = String(body.audioBase64 || "").trim();
       const mimeType = String(body.mimeType || "audio/webm").split(";")[0].trim();
       const shouldSpeak = body.speak !== false && !voice.isMuted();
       if (!audioBase64) {
         return sendJson(res, 400, { error: "Missing audio" });
       }
-      const resData = await brain.askAudio(audioBase64, mimeType);
+      const voiceTimeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Voice request timed out after 20s")), 20000)
+      );
+      const resData = await Promise.race([brain.askAudio(audioBase64, mimeType), voiceTimeout]).catch((err) => {
+        console.warn("[Server /api/voice-chat recovery]", err.message);
+        return {
+          silence: false,
+          heard: "(Voice message)",
+          reply: "Jaan, my voice link took too long just now. Say that again please!",
+        };
+      });
       if (resData.silence) {
         return sendJson(res, 200, { silence: true });
       }

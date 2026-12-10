@@ -323,18 +323,36 @@ class MemoryManager {
     return this._memoriesCache;
   }
 
-  async getRecentConversations(limit = 12) {
-    if (!this._connected) return this._sessionShortTerm.slice(-limit);
+  getSessionIdForMood(mood = null) {
+    const clean = String(mood || "").toLowerCase().trim();
+    if (clean === "partner") return "partner_session";
+    if (clean === "study") return "study_session";
+    return "default_session";
+  }
+
+  async getRecentConversations(limit = 12, mood = null) {
+    const hasMood = mood === "study" || mood === "partner";
+    const sessionId = hasMood ? this.getSessionIdForMood(mood) : null;
+    if (!this._connected) {
+      const list = sessionId
+        ? this._sessionShortTerm.filter((c) => c.session_id === sessionId)
+        : this._sessionShortTerm;
+      return list.slice(-limit);
+    }
     try {
+      const sessionFilter = sessionId ? `&session_id=eq.${encodeURIComponent(sessionId)}` : "";
       const rows = await this._rest(
         "conversations",
-        `select=role,content,device,created_at&order=created_at.desc&limit=${limit}`
+        `select=session_id,role,content,device,created_at${sessionFilter}&order=created_at.desc&limit=${limit}`
       );
       if (Array.isArray(rows)) {
         return rows.reverse();
       }
     } catch {}
-    return this._sessionShortTerm.slice(-limit);
+    const list = sessionId
+      ? this._sessionShortTerm.filter((c) => c.session_id === sessionId)
+      : this._sessionShortTerm;
+    return list.slice(-limit);
   }
 
   async getRecentStudySessions(limit = 10) {
@@ -356,13 +374,14 @@ class MemoryManager {
       : "assistant";
     const cleanText = String(content).trim();
     this._sessionShortTerm.push({
+      session_id: sessionId,
       role: cleanRole,
       content: cleanText,
       device,
       created_at: new Date().toISOString(),
     });
-    if (this._sessionShortTerm.length > 40) {
-      this._sessionShortTerm = this._sessionShortTerm.slice(-40);
+    if (this._sessionShortTerm.length > 60) {
+      this._sessionShortTerm = this._sessionShortTerm.slice(-60);
     }
     if (!this._connected) return;
     try {

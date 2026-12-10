@@ -264,7 +264,7 @@ html, body {
   background: var(--bg-panel);
   border: 1px solid var(--border-primary);
   border-radius: 16px;
-  padding: 8px 14px;
+  padding: 6px 14px;
   box-shadow: 0 6px 20px var(--accent-soft);
   flex-shrink: 0;
 }
@@ -273,8 +273,8 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
+  flex-wrap: nowrap;
+  gap: 12px;
 }
 
 .brand-group { display: flex; align-items: center; gap: 9px; }
@@ -297,23 +297,21 @@ html, body {
 }
 
 .brand-title {
-  font-weight: 600;
-  font-size: 15.5px;
+  font-weight: 700;
+  font-size: 17px;
   color: var(--text-accent);
-  letter-spacing: 0.01em;
+  letter-spacing: 0.04em;
 }
 
-.header-icon-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
+/* Right-Side Horizontal Status Bar */
 .status-pills {
   display: flex;
+  flex-direction: row;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
   gap: 6px;
+  margin-left: auto;
 }
 
 .pill {
@@ -442,18 +440,34 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
-/* Main Split Stage */
+/* Main Stage: 80% Avatar Stage + Left Vertical Action Toolbar + 25%-30% Right Chat Dock */
 .main-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 52fr 48fr;
+  width: 100%;
+  overflow: hidden;
+}
+
+.left-action-toolbar {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 10px;
+  padding: 10px 7px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-primary);
+  border-radius: 16px;
+  box-shadow: 0 10px 28px var(--accent-soft);
 }
 
 .left-panel,
 .right-panel {
-  position: relative;
   background: var(--bg-panel);
   border: 1px solid var(--border-primary);
   border-radius: 16px;
@@ -465,17 +479,32 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: rgba(252, 16
   box-shadow: 0 8px 24px var(--accent-soft);
 }
 
-.left-panel { padding: 10px 12px; gap: 8px; }
-
-.panel-header-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* 80% Prominent Avatar Canvas Stage */
+.left-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 80%;
+  padding: 10px 16px 10px 72px;
   gap: 8px;
-  flex-shrink: 0;
+  z-index: 1;
 }
 
-.panel-title { font-size: 17px; font-weight: 600; color: var(--text-accent); }
+/* Right Compact Chat Dock (25% - 30% width, positioned clear of Tuin's centered face) */
+.right-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 27.5%;
+  min-width: 280px;
+  max-width: 30%;
+  z-index: 15;
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  backdrop-filter: blur(12px);
+}
+
 .panel-subtitle { font-size: 12.5px; font-style: italic; color: var(--text-muted); }
 
 /* 3D Viewport */
@@ -866,16 +895,30 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
 .mic-bar { width: 3.5px; height: 5px; border-radius: 4px; background: var(--accent); transition: height 0.06s ease; }
 .live-voice-controls { display: flex; align-items: center; gap: 6px; }
 
-/* Dual Input Bar */
+/* Dual Input Bar & 8-Line Message Input Box */
 .input-bar {
   background: var(--bg-tint);
   border: 1px solid var(--border-primary);
   border-radius: 14px;
-  padding: 7px 9px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.input-actions-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.input-actions-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .msg-input {
@@ -891,6 +934,22 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
   font-weight: 500;
   outline: none;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.msg-textarea {
+  flex: 0 0 auto;
+  width: 100%;
+  height: calc(8 * 1.45em + 18px);
+  min-height: calc(8 * 1.45em + 18px);
+  max-height: 220px;
+  padding: 9px 13px;
+  line-height: 1.45;
+  resize: none;
+  overflow-y: auto;
+}
+
+.chat-row.is-last-user-recall .chat-bubble {
+  box-shadow: 0 0 0 2px var(--accent), 0 8px 20px var(--accent-glow);
 }
 
 .msg-input:focus {
@@ -1140,7 +1199,22 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
 }
 
 @media (max-width: 920px) {
-  .main-stage { grid-template-columns: 1fr; grid-template-rows: 48fr 52fr; }
+  .main-stage { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+  .left-action-toolbar {
+    position: static;
+    transform: none;
+    flex-direction: row;
+    justify-content: center;
+  }
+  .left-panel,
+  .right-panel {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .left-panel { min-height: 320px; padding: 10px; }
+  .right-panel { flex: 1; min-height: 360px; }
 }
 
 @media (max-width: 560px) {

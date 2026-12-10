@@ -3,45 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>😭TUIN💔 - AI Life Partner</title>
+  <title>TUIN</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="alternate icon" href="/tuin_icon.ico" />
-  <link rel="stylesheet" href="/css/style.css?v=20261233" />
+  <link rel="stylesheet" href="/css/style.css?v=20261234" />
 </head>
 <body>
   <div class="mood-wave-curtain hidden" id="moodWaveCurtain" aria-hidden="true"></div>
 
   <div class="app-shell">
-    <!-- Top Header -->
+    <!-- Top Header: Brand (left) + Right-Side Horizontal Status Bar -->
     <header class="top-header">
       <div class="header-top-row">
         <div class="brand-group">
-          <button type="button" class="icon-btn mini-btn refresh-btn" id="btnRefresh" data-tip="refresh" aria-label="Refresh App">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-          </button>
           <span class="status-dot" id="statusDot"></span>
-          <span class="brand-title" id="brandStatus">😭TUIN💔 · Online</span>
+          <span class="brand-title" id="brandStatus">TUIN</span>
+          <span class="panel-subtitle" id="avatarStateLabel">Online</span>
         </div>
 
-        <div class="header-icon-toolbar">
-          <button type="button" class="icon-btn" id="btnMood" data-tip="mood" aria-label="Mood Switcher">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-          </button>
-
-          <button type="button" class="icon-btn" id="btnQuickApps" data-tip="quickApps" aria-label="Quick Apps">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
-          </button>
-
-          <button type="button" class="icon-btn" id="btnSettings" data-tip="settings" aria-label="Settings and Memory">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-
-          <button type="button" class="icon-btn" id="btnHeaderLock" data-tip="headerLock" aria-label="Lock or Logout">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          </button>
-        </div>
-
-        <div class="status-pills">
+        <div class="status-pills" id="rightStatusBar" aria-label="System Status">
           <span class="pill ping-pill" id="pillPing" data-tip="pillPing">Ping -- ms</span>
           <span class="pill" id="pillVoice" data-tip="pillVoice">Voice On</span>
           <span class="pill" id="pillCloud" data-tip="pillCloud">Syncing</span>
@@ -50,21 +30,39 @@
       </div>
     </header>
 
-    <!-- Main Split Stage -->
+    <!-- Main Stage: 80% Avatar Stage + Left Vertical Action Toolbar + 25%-30% Right Chat Dock -->
     <main class="main-stage">
-      <!-- Left Panel: Enlarged 3D Tuin + Three.js Particle Heart Swarm -->
-      <section class="left-panel">
-        <div class="panel-header-strip">
-          <span class="panel-title">😭TUIN💔</span>
-          <span class="panel-subtitle" id="avatarStateLabel">Right here with you, meri jaan</span>
-        </div>
+      <!-- Left-Side Vertical Action Toolbar -->
+      <aside class="left-action-toolbar" id="leftActionToolbar" aria-label="Quick Actions">
+        <button type="button" class="icon-btn refresh-btn" id="btnRefresh" data-tip="refresh" aria-label="Refresh App">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        </button>
 
+        <button type="button" class="icon-btn" id="btnMood" data-tip="mood" aria-label="Mood Switcher">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="btnQuickApps" data-tip="quickApps" aria-label="Quick Apps">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="btnSettings" data-tip="settings" aria-label="Settings and Memory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="btnHeaderLock" data-tip="headerLock" aria-label="Lock or Logout">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </button>
+      </aside>
+
+      <!-- Prominent 80% 3D Avatar Interface -->
+      <section class="left-panel">
         <div class="stage-viewport" id="stageViewport">
           <div id="threeHeartBg" class="three-bg-layer"></div>
           <canvas id="avatarCanvas" class="avatar-canvas"></canvas>
         </div>
 
-        <!-- Dual-State Live Audio Visualizer -->
+        <!-- Dual-State Live Audio Visualizer + True Pause/Resume Speech Toggle -->
         <div class="dual-viz-bar" id="dualAudioViz" data-state="idle">
           <span class="viz-state-dot" id="vizStateDot"></span>
           <div class="viz-bars" id="dualVizBars">
@@ -74,8 +72,8 @@
             <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
           </div>
           <span class="viz-state-label" id="vizStateLabel">Ready for voice or text</span>
-          <button type="button" class="icon-btn compact-stop-btn" id="btnStopSpeaking" data-tip="stopSpeaking" aria-label="Stop Speaking">
-            <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+          <button type="button" class="icon-btn compact-stop-btn" id="btnStopSpeaking" data-tip="stopSpeaking" aria-label="Pause Speaking">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
           </button>
         </div>
 
@@ -87,7 +85,7 @@
         </div>
       </section>
 
-      <!-- Right Panel: Chat History + Drag-Drop + Live Voice Orb Dock + Dual Input Bar -->
+      <!-- Right Compact Chat Dock (25% - 30% width, never blocking Tuin's face) -->
       <section class="right-panel" id="chatDropZone">
         <div class="drop-overlay hidden" id="dropOverlay">
           <div class="drop-overlay-card">Drop code, PDF, or image to share with Tuin</div>
@@ -121,7 +119,7 @@
               <polygon class="heart-frag heart-shard-frag-3" points="17.4,22.2 19.3,23.8 17.5,25.5" />
             </svg>
           </div>
-          <span class="thinking-text">😭TUIN💔 is thinking...</span>
+          <span class="thinking-text">TUIN is thinking...</span>
         </div>
 
         <div class="attach-chip hidden" id="attachChip">
@@ -158,32 +156,36 @@
           </div>
         </div>
 
-        <!-- Non-Blocking Dual Input Bar (Sleek Glass SVG Icon Controls + Text Input) -->
+        <!-- 8-Line Multiline Input Dock + Controls Row -->
         <div class="input-bar">
           <input type="file" id="filePicker" class="sr-only-input" accept=".txt,.md,.js,.py,.html,.css,.json,.pdf,.png,.jpg,.jpeg,.webp" />
-          <button type="button" class="icon-btn" id="btnUpload" data-tip="upload" aria-label="Upload File">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-          </button>
-
-          <input
-            type="text"
+          <textarea
             id="entryMsg"
-            class="msg-input"
-            placeholder="Message Tuin... (Type anytime, even in Live Voice)"
+            class="msg-input msg-textarea"
+            rows="8"
+            placeholder="Message TUIN... (Enter to send, Shift+Enter for new line)"
             autocomplete="off"
-          />
+          ></textarea>
 
-          <button type="button" class="icon-btn" id="btnVoiceToggle" data-tip="voiceToggle" aria-label="Voice Output">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-          </button>
+          <div class="input-actions-row">
+            <div class="input-actions-left">
+              <button type="button" class="icon-btn" id="btnUpload" data-tip="upload" aria-label="Upload File">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+              </button>
 
-          <button type="button" class="icon-btn" id="btnHandsFree" data-tip="handsFree" aria-label="Live Voice Mode">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
-          </button>
+              <button type="button" class="icon-btn" id="btnVoiceToggle" data-tip="voiceToggle" aria-label="Voice Output">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              </button>
 
-          <button type="button" class="icon-btn accent" id="btnSend" data-tip="send" aria-label="Send Message">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-          </button>
+              <button type="button" class="icon-btn" id="btnHandsFree" data-tip="handsFree" aria-label="Live Voice Mode">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+              </button>
+            </div>
+
+            <button type="button" class="icon-btn accent" id="btnSend" data-tip="send" aria-label="Send Message">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+            </button>
+          </div>
         </div>
       </section>
     </main>
@@ -578,7 +580,7 @@
       <div class="lock-badge" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       </div>
-      <h2 class="lock-title" id="lockTitle">😭TUIN💔 - Private Access</h2>
+      <h2 class="lock-title" id="lockTitle">TUIN - Private Access</h2>
       <p class="lock-subtitle" id="lockSubtitle">Enter your password to unlock Tuin.</p>
       <div class="lock-error hidden" id="lockErrorMsg"></div>
 
@@ -732,10 +734,10 @@
     <div class="info-popover-shortcut hidden" id="infoPopoverShortcut"></div>
   </div>
 
-  <script defer src="/vendor/face-api/face-api.js?v=20261233"></script>
-  <script type="module" src="/js/particles.js?v=20261233"></script>
-  <script src="/js/lipsync.js?v=20261233"></script>
-  <script src="/js/avatar.js?v=20261233"></script>
-  <script src="/js/app.js?v=20261233"></script>
+  <script defer src="/vendor/face-api/face-api.js?v=20261234"></script>
+  <script type="module" src="/js/particles.js?v=20261234"></script>
+  <script src="/js/lipsync.js?v=20261234"></script>
+  <script src="/js/avatar.js?v=20261234"></script>
+  <script src="/js/app.js?v=20261234"></script>
 </body>
 </html>

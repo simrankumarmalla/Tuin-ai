@@ -279,7 +279,8 @@ class TuinBrain {
     this.modelIndex = 0;
     this.currentModel = MODEL_POOL[0];
     this.mood = "study";
-    this.history = []; // [{ role: 'user'|'model', parts: [{ text }] }]
+    this.historyByMode = { study: [], partner: [] };
+    this.history = this.historyByMode.study; // [{ role: 'user'|'model', parts: [{ text }] }]
     this._cachedMemoryContext = null;
     this._cachedMemoryQuery = null;
     this._memoryCacheTime = 0;
@@ -322,12 +323,22 @@ class TuinBrain {
   }
 
   setMood(mode) {
+    this.historyByMode[this.mood] = this.history;
     this.mood = String(mode || "").toLowerCase().includes("study") ? "study" : "partner";
+    if (!Array.isArray(this.historyByMode[this.mood])) {
+      this.historyByMode[this.mood] = [];
+    }
+    this.history = this.historyByMode[this.mood];
+    this._cachedMemoryContext = null;
     return this.mood;
   }
 
-  resetHistory() {
-    this.history = [];
+  resetHistory(mode = this.mood) {
+    const target = String(mode || "").toLowerCase().includes("partner") ? "partner" : "study";
+    this.historyByMode[target] = [];
+    if (target === this.mood) {
+      this.history = this.historyByMode[target];
+    }
   }
 
   invalidateMemoryCache() {
@@ -364,11 +375,12 @@ class TuinBrain {
       }
     }
     while (clean.length && clean[0].role !== "user") clean.shift();
-    if (clean.length > 10) {
-      clean.splice(0, clean.length - 10);
+    if (clean.length > 20) {
+      clean.splice(0, clean.length - 20);
       while (clean.length && clean[0].role !== "user") clean.shift();
     }
     this.history = clean;
+    this.historyByMode[this.mood] = clean;
   }
 
   async _getSystemInstruction(userPrompt = "") {
@@ -454,7 +466,7 @@ class TuinBrain {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(20000),
     });
     if (!res.ok) {
       const errTxt = await res.text().catch(() => "");
@@ -465,15 +477,16 @@ class TuinBrain {
 
   async ask(userText, attachment = null) {
     const hasAttachment = Boolean(attachment && attachment.dataBase64);
+    const activeSessionId = memory.getSessionIdForMood(this.mood);
     const directSearch = !hasAttachment ? tools.parseSearchCommand(userText) : { matched: false };
     if (directSearch.matched && !String(userText || "").includes("\n")) {
-      memory.logConversation("user", userText, "laptop").catch(() => {});
+      memory.logConversation("user", userText, "laptop", activeSessionId).catch(() => {});
       const searchRes = await tools.webSearchDetailed(directSearch.query, directSearch.browser);
       const replyText = searchRes.message;
       this.history.push({ role: "user", parts: [{ text: userText }] });
       this.history.push({ role: "model", parts: [{ text: replyText }] });
       this._sanitizeHistory();
-      memory.logConversation("assistant", replyText, "laptop").catch(() => {});
+      memory.logConversation("assistant", replyText, "laptop", activeSessionId).catch(() => {});
       return replyText;
     }
 
@@ -482,7 +495,7 @@ class TuinBrain {
     }
 
     const logMsg = attachment ? `${userText} [Attached: ${attachment.name}]` : userText;
-    memory.logConversation("user", logMsg, "laptop").catch(() => {});
+    memory.logConversation("user", logMsg, "laptop", activeSessionId).catch(() => {});
 
     const nowLabel = new Date().toLocaleString("en-IN", {
       weekday: "long",
@@ -557,7 +570,7 @@ class TuinBrain {
         this.history.push({ role: "model", parts: [{ text: cleanReply }] });
         this._sanitizeHistory();
 
-        memory.logConversation("assistant", cleanReply, "laptop").catch(() => {});
+        memory.logConversation("assistant", cleanReply, "laptop", activeSessionId).catch(() => {});
         return cleanReply;
       } catch (err) {
         if (err && err.code === "SPEND_CAP_REACHED") {
@@ -689,8 +702,8 @@ class TuinBrain {
         this.history.push({ role: "model", parts: [{ text: cleanReply }] });
         this._sanitizeHistory();
 
-        memory.logConversation("user", cleanHeard, "laptop").catch(() => {});
-        memory.logConversation("assistant", cleanReply, "laptop").catch(() => {});
+        memory.logConversation("user", cleanHeard, "laptop", memory.getSessionIdForMood(this.mood)).catch(() => {});
+        memory.logConversation("assistant", cleanReply, "laptop", memory.getSessionIdForMood(this.mood)).catch(() => {});
 
         return { silence: false, heard: cleanHeard, reply: cleanReply };
       } catch (err) {
