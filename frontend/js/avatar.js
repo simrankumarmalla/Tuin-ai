@@ -213,9 +213,9 @@
       float archX = pow(max(0.0, 1.0 - min(1.0, absMx * absMx)), curvePow);
 
       // Coordinated dual-lip articulation: primary lower-lip/jaw drop + proportional subtle upper-lip elevation (22%–28%)
-      float lowDrop = lowerAmt * (0.0108 + nAA * 0.0145 + nMid * 0.0032 + nEE * 0.0052 + nOO * 0.0085) * (1.0 - nFF * 0.38) * archX;
+      float lowDrop = lowerAmt * (0.0130 + nAA * 0.0160 + nMid * 0.0040 + nEE * 0.0062 + nOO * 0.0095) * (1.0 - nFF * 0.38) * archX;
       float upScale = clamp(upperAmt, lowerAmt * 0.22, lowerAmt * 0.28);
-      float upLift = upScale * (0.0110 + nAA * 0.0085 + nEE * 0.0045 + nOO * 0.0105 + nFF * 0.0050) * archX;
+      float upLift = upScale * (0.0125 + nAA * 0.0100 + nEE * 0.0055 + nOO * 0.0115 + nFF * 0.0055) * archX;
 
       float upperEdge = baseSeamY - upLift;
       float lowerEdge = baseSeamY + lowDrop;

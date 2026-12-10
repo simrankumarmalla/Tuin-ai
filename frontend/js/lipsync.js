@@ -209,9 +209,11 @@
         let f1Count = 0;
         let f2Sum = 0;
         let f2Count = 0;
+        const binVals = [];
 
         for (let b = lowBin; b <= highBin; b++) {
           const val = freqData[b] / 255;
+          binVals.push(val);
           bandSum += val;
           bandCount += 1;
           if (b <= midBin) {
@@ -222,13 +224,21 @@
             f2Count += 1;
           }
         }
-        bandEnergy = bandCount > 0 ? bandSum / bandCount : 0;
+        const bandMean = bandCount > 0 ? bandSum / bandCount : 0;
+        binVals.sort((a, b) => b - a);
+        const topK = Math.min(6, binVals.length);
+        let topSum = 0;
+        for (let k = 0; k < topK; k++) topSum += binVals[k];
+        const bandPeak = topK > 0 ? topSum / topK : 0;
+        bandEnergy = bandMean * 0.40 + bandPeak * 0.60;
         f1 = f1Count > 0 ? f1Sum / f1Count : 0;
         f2 = f2Count > 0 ? f2Sum / f2Count : 0;
       }
 
-      const combinedRaw = bandEnergy > 0 ? Math.max(rawRms * 0.72, bandEnergy * 0.92) : rawRms;
-      const rms = combinedRaw < 0.015 ? 0 : Math.min(1, Math.pow((combinedRaw - 0.015) * 4.0, 0.80));
+      const combinedRaw = bandEnergy > 0 ? Math.max(rawRms, bandEnergy * 0.55) : rawRms;
+      const rms = (rawRms < 0.010 && bandEnergy < 0.025)
+        ? 0
+        : Math.min(1, Math.pow(Math.max(0, combinedRaw - 0.010) * 4.8, 0.72));
       return { rawRms: combinedRaw, rms, bandEnergy, f1, f2 };
     }
 
@@ -324,22 +334,22 @@
         const acEE = Math.min(1, (acoustic.f2 * 1.7) / fSum);
         const acOO = acoustic.f1 > acoustic.f2 * 1.2 ? 0.85 : 0.15;
 
-        const silentAudio = acoustic.rawRms < 0.015;
-        const isBilabial = (tv.pp || 0) > 0.45 && normEnv < 0.65;
-        const weakClosure = (tv.rest > 0.72 && normEnv < 0.42) || isBilabial;
-        const rawSyllable = (silentAudio || weakClosure) ? 0.0 : Math.pow(Math.max(normEnv * 0.76, acoustic.rms * 0.62), 0.85);
+        const silentAudio = acoustic.rawRms < 0.010 && acoustic.bandEnergy < 0.025;
+        const isBilabial = (tv.pp || 0) > 0.55 && normEnv < 0.62;
+        const weakClosure = isBilabial;
+        const rawSyllable = (silentAudio || weakClosure) ? 0.0 : Math.pow(Math.max(normEnv * 0.70, acoustic.rms * 0.85), 0.82);
 
         const phonemeAperture =
-          (tv.aa || 0) * 0.90 +
-          (tv.ee || 0) * 0.62 +
-          (tv.oo || 0) * 0.64 +
-          (tv.ff || 0) * 0.34 +
-          (tv.mid || 0) * 0.38;
-        const syllableAmp = rawSyllable * (0.35 + 0.65 * Math.max(0.28, phonemeAperture));
+          (tv.aa || 0) * 0.92 +
+          (tv.ee || 0) * 0.66 +
+          (tv.oo || 0) * 0.68 +
+          (tv.ff || 0) * 0.36 +
+          (tv.mid || 0) * 0.42;
+        const syllableAmp = rawSyllable * (0.46 + 0.54 * Math.max(0.36, phonemeAperture));
 
         targetLevel = acoustic.rms;
-        // Conversational openness cap (0.72) prevents wide jaw snaps or excessive teeth exposure
-        targetOpen = Math.min(0.72, syllableAmp);
+        // Conversational openness cap (0.74) prevents wide jaw snaps or excessive teeth exposure
+        targetOpen = Math.min(0.74, syllableAmp);
         targetLower = targetOpen;
 
         const txtWeight = tv.rest > 0.72 ? 0.25 : 0.72;

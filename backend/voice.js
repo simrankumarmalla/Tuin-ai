@@ -55,7 +55,9 @@ function fallbackToLocalSpeech(reason) {
 }
 
 function decodeSarvamAudio(payload) {
-  const rawAudio = Array.isArray(payload?.audios) ? payload.audios[0] : payload?.audio;
+  const rawAudio =
+    payload?.audio_b64 ||
+    (Array.isArray(payload?.audios) ? payload.audios[0] : payload?.audio);
   if (typeof rawAudio !== "string" || !rawAudio.trim()) {
     throw new Error("Sarvam AI response did not contain base64 audio.");
   }
@@ -89,6 +91,92 @@ function decodeSarvamAudio(payload) {
   return { buffer, mime };
 }
 
+function splitTextForSarvam(text, maxLen = 900) {
+  const clean = String(text || "").trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+  const sentences = clean.split(/(?<=[.!?])\s+/);
+  const chunks = [];
+  let cur = "";
+  for (const s of sentences) {
+    if (!s) continue;
+    if (s.length > maxLen) {
+      if (cur) {
+        chunks.push(cur);
+        cur = "";
+      }
+      for (let i = 0; i < s.length; i += maxLen) {
+        chunks.push(s.slice(i, i + maxLen));
+      }
+      continue;
+    }
+    const candidate = cur ? `${cur} ${s}` : s;
+    if (candidate.length <= maxLen) {
+      cur = candidate;
+    } else {
+      if (cur) chunks.push(cur);
+      cur = s;
+    }
+  }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+
+function concatWavBuffers(buffers) {
+  if (buffers.length === 1) return buffers[0];
+  const pcmChunks = [];
+  let headerTemplate = null;
+  let dataChunkOffset = -1;
+  for (const buf of buffers) {
+    const idx = buf.indexOf(Buffer.from("data", "ascii"), 12);
+    if (idx >= 12 && idx + 8 <= buf.length && buf.toString("ascii", 0, 4) === "RIFF") {
+      if (!headerTemplate) {
+        headerTemplate = Buffer.from(buf.subarray(0, idx + 8));
+        dataChunkOffset = idx;
+      }
+      const chunkLen = Math.min(buf.readUInt32LE(idx + 4), buf.length - (idx + 8));
+      pcmChunks.push(buf.subarray(idx + 8, idx + 8 + chunkLen));
+    } else {
+      return buffers[0];
+    }
+  }
+  const combinedPcm = Buffer.concat(pcmChunks);
+  const out = Buffer.concat([headerTemplate, combinedPcm]);
+  out.writeUInt32LE(out.length - 8, 4);
+  out.writeUInt32LE(combinedPcm.length, dataChunkOffset + 4);
+  return out;
+}
+
+function detectSarvamLanguageCode(text) {
+  const configured = String(process.env.SARVAM_LANGUAGE_CODE || "").trim();
+  if (configured) return configured;
+  return /[\u0900-\u097F]/.test(String(text || "")) ? "hi-IN" : "en-IN";
+}
+
+async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
+  const form = new FormData();
+  form.append("text", textChunk);
+  form.append("voice_id", voiceId);
+  form.append("language_code", detectSarvamLanguageCode(textChunk));
+  const res = await fetch("https://api.sarvam.ai/voices/clone", {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+    },
+    body: form,
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    const detail = errText ? `: ${errText.slice(0, 140)}` : "";
+    const err = new Error(`HTTP ${res.status}${detail}`);
+    err.status = res.status;
+    throw err;
+  }
+  const payload = await res.json();
+  return decodeSarvamAudio(payload);
+}
+
 async function synthesizeSpeech(text) {
   const clean = cleanTextForSpeech(text);
   if (!clean) return { buffer: null, mime: null, engine: getActiveVoiceEngine() };
@@ -109,23 +197,17 @@ async function synthesizeSpeech(text) {
   }
 
   try {
-    const res = await fetch("https://api.sarvam.ai/voices/clone", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "api-subscription-key": apiKey,
-      },
-      body: JSON.stringify({ text: clean, voice_id: voiceId }),
-      signal: AbortSignal.timeout(15000),
-    });
-
-    if (!res.ok) {
-      return fallbackToLocalSpeech(`request failed with HTTP ${res.status}`);
+    const chunks = splitTextForSarvam(clean, 900);
+    const parts = [];
+    let mime = "audio/wav";
+    for (const chunk of chunks) {
+      const part = await synthesizeSarvamChunk(chunk, apiKey, voiceId);
+      parts.push(part.buffer);
+      mime = part.mime || mime;
     }
-    const payload = await res.json();
-    const audio = decodeSarvamAudio(payload);
+    const finalBuffer = mime === "audio/wav" ? concatWavBuffers(parts) : Buffer.concat(parts);
     _lastSarvamFailed = false;
-    return { ...audio, engine: SARVAM_VOICE_ENGINE };
+    return { buffer: finalBuffer, mime, engine: SARVAM_VOICE_ENGINE };
   } catch (err) {
     const reason = err.name === "TimeoutError" || err.name === "AbortError"
       ? "request timed out"

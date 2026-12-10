@@ -7,5 +7,8 @@
     "start": "node backend/cli.js",
     "server": "node backend/server.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "sarvamai": "^1.1.23"
+  }
 }

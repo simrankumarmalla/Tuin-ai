@@ -421,6 +421,8 @@
   let freqArray = null;
   let activeCaptionWords = [];
   let speechSimRaf = null;
+  let speechSimActive = false;
+  let audioUsesAnalyser = false;
   let simSpeakLevel = 0;
 
   // Calibrated Live Voice VAD State
@@ -457,12 +459,16 @@
         if (AC) audioCtx = new AC();
       }
       if (audioCtx && audioCtx.state === "suspended") {
-        return audioCtx.resume().catch(() => {});
+        return Promise.race([
+          audioCtx.resume().catch(() => {}),
+          new Promise((r) => setTimeout(r, 80)),
+        ]);
       }
     } catch {}
     return Promise.resolve();
   }
   document.addEventListener("pointerdown", ensureAudioUnlocked, { passive: true });
+  document.addEventListener("keydown", ensureAudioUnlocked, { passive: true });
 
   // -------------------------------------------------------------------------
   // Interactive Hover Pill (i | Button Name) + 200ms Persistence + Popover
@@ -713,7 +719,20 @@
     if (curEl) curEl.scrollIntoView({ block: "nearest" });
   }
 
+  function base64ToBlobUrl(b64, mime = "audio/wav") {
+    const cleanB64 = String(b64 || "").replace(/\s+/g, "");
+    const bin = atob(cleanB64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: mime });
+    return URL.createObjectURL(blob);
+  }
+
   function stopSpeaking() {
+    speechSimActive = false;
+    audioUsesAnalyser = false;
     if (currentAudio) {
       try {
         currentAudio.pause();
@@ -738,7 +757,7 @@
     setTuinStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
   }
 
-  function pumpAnalyser() {
+  function pumpAnalyser(now) {
     if (!currentAudio || currentAudio.paused || currentAudio.ended) {
       window.TuinLipSync?.stop();
       window.tuinAudioLevel = 0;
@@ -746,14 +765,19 @@
       return;
     }
     if (window.TuinLipSync) {
-      const lip = window.TuinLipSync.tick({
-        audio: currentAudio,
-        analyser,
-        timeData: dataArray,
-        freqData: freqArray,
-      });
+      const lip = audioUsesAnalyser
+        ? window.TuinLipSync.tick({
+            audio: currentAudio,
+            analyser,
+            timeData: dataArray,
+            freqData: freqArray,
+          })
+        : window.TuinLipSync.tick({
+            audio: currentAudio,
+            simSpeechLevel: Math.max(0.24, Math.min(0.68, 0.42 + 0.22 * Math.sin((now || performance.now()) * 0.015))),
+          });
       window.tuinAudioLevel = lip.audioLevel;
-    } else if (analyser && dataArray) {
+    } else if (analyser && dataArray && audioUsesAnalyser) {
       analyser.getByteTimeDomainData(dataArray);
       let sum = 0;
       for (let i = 0; i < dataArray.length; i++) {
@@ -761,7 +785,7 @@
         sum += v * v;
       }
       const rms = Math.sqrt(sum / dataArray.length);
-      window.tuinAudioLevel = rms < 0.015 ? 0 : Math.min(1, Math.pow((rms - 0.015) * 4.2, 0.78));
+      window.tuinAudioLevel = rms < 0.012 ? 0 : Math.min(1, Math.pow((rms - 0.012) * 4.8, 0.72));
     }
     if (currentAudio.duration > 0 && activeCaptionWords.length > 0) {
       const prog = Math.min(1, currentAudio.currentTime / currentAudio.duration);
@@ -803,8 +827,9 @@
     if (b64) {
       const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(audioMime))
         ? audioMime
-        : "audio/mpeg";
-      await playAudioUrl(`data:${mime};base64,${b64}`, null, text);
+        : "audio/wav";
+      const objUrl = base64ToBlobUrl(b64, mime);
+      await playAudioUrl(objUrl, () => URL.revokeObjectURL(objUrl), text);
       return;
     }
 
@@ -815,15 +840,17 @@
         utter.rate = 1.02;
         utter.pitch = 1.1;
         let wordPtr = 0;
+        speechSimActive = true;
         utter.onstart = () => {
+          if (!speechSimActive) return;
           setTuinStatus("Speaking");
           window.TuinLipSync?.startUtterance(text);
           window.tuinAvatar?.setSpeaking(true);
           const startedAt = performance.now();
           const pumpSim = (now) => {
-            if (!window.speechSynthesis?.speaking) return;
+            if (!speechSimActive) return;
             const t = (now - startedAt) / 1000;
-            simSpeakLevel = Math.max(0.18, Math.min(0.68, 0.36 + 0.24 * Math.sin(t * 14.5) + 0.10 * Math.cos(t * 23.0)));
+            simSpeakLevel = Math.max(0.20, Math.min(0.70, 0.42 + 0.22 * Math.sin(t * 14.5) + 0.10 * Math.cos(t * 23.0)));
             const lip = window.TuinLipSync?.tick({ simSpeechLevel });
             window.tuinAudioLevel = lip ? lip.audioLevel : simSpeakLevel;
             speechSimRaf = requestAnimationFrame(pumpSim);
@@ -858,8 +885,9 @@
       const audio = new Audio(url);
       audio.preload = "auto";
       currentAudio = audio;
+      audioUsesAnalyser = false;
       try {
-        if (audioCtx) {
+        if (audioCtx && audioCtx.state === "running") {
           const src = audioCtx.createMediaElementSource(audio);
           analyser = audioCtx.createAnalyser();
           analyser.fftSize = 512;
@@ -868,6 +896,7 @@
           freqArray = new Uint8Array(analyser.frequencyBinCount);
           src.connect(analyser);
           analyser.connect(audioCtx.destination);
+          audioUsesAnalyser = true;
         }
       } catch {}
 
