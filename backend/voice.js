@@ -153,32 +153,79 @@ function detectSarvamLanguageCode(text) {
   return /[\u0900-\u097F]/.test(String(text || "")) ? "hi-IN" : "en-IN";
 }
 
-async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
-  const form = new FormData();
-  form.append("text", textChunk);
-  form.append("voice_id", voiceId);
-  form.append("language_code", detectSarvamLanguageCode(textChunk));
-  const res = await fetch("https://api.sarvam.ai/voices/clone", {
-    method: "POST",
-    headers: {
-      "api-subscription-key": apiKey,
-    },
-    body: form,
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    const detail = errText ? `: ${errText.slice(0, 140)}` : "";
-    const err = new Error(`HTTP ${res.status}${detail}`);
-    err.status = res.status;
-    throw err;
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function trimSpeechToSentenceBoundary(text, maxChars = 1600) {
+  const clean = String(text || "").trim();
+  if (clean.length <= maxChars) return clean;
+  const slice = clean.slice(0, maxChars);
+  const lastStop = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "));
+  if (lastStop > maxChars * 0.45) {
+    return slice.slice(0, lastStop + 1).trim();
   }
-  const payload = await res.json();
-  return decodeSarvamAudio(payload);
+  const lastSpace = slice.lastIndexOf(" ");
+  return (lastSpace > 0 ? slice.slice(0, lastSpace) : slice).trim();
+}
+
+function getSarvamTimeoutMs(attemptIndex = 0) {
+  const configured = parseInt(process.env.TUIN_SARVAM_TIMEOUT_MS || "", 10);
+  if (Number.isFinite(configured) && configured >= 50) {
+    return configured;
+  }
+  return attemptIndex === 0 ? 22000 : 28000;
+}
+
+function isRetryableSarvamError(err) {
+  if (!err) return false;
+  if (err.name === "TimeoutError" || err.name === "AbortError") return true;
+  if (err.status === 429 || (typeof err.status === "number" && err.status >= 500)) return true;
+  const msg = String(err.message || "").toLowerCase();
+  return msg.includes("fetch failed") || msg.includes("econnreset") || msg.includes("socket") || msg.includes("etimedout");
+}
+
+async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
+  const maxAttempts = 3;
+  let lastErr = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const form = new FormData();
+    form.append("text", textChunk);
+    form.append("voice_id", voiceId);
+    form.append("language_code", detectSarvamLanguageCode(textChunk));
+    try {
+      const res = await fetch("https://api.sarvam.ai/voices/clone", {
+        method: "POST",
+        headers: {
+          "api-subscription-key": apiKey,
+          Connection: "close",
+        },
+        body: form,
+        signal: AbortSignal.timeout(getSarvamTimeoutMs(attempt)),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        const detail = errText ? `: ${errText.slice(0, 140)}` : "";
+        const err = new Error(`HTTP ${res.status}${detail}`);
+        err.status = res.status;
+        throw err;
+      }
+      const payload = await res.json();
+      return decodeSarvamAudio(payload);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts - 1 && isRetryableSarvamError(err)) {
+        await sleepMs(450 * (attempt + 1));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
 }
 
 async function synthesizeSpeech(text) {
-  const clean = cleanTextForSpeech(text);
+  const clean = trimSpeechToSentenceBoundary(cleanTextForSpeech(text), 1600);
   if (!clean) return { buffer: null, mime: null, engine: getActiveVoiceEngine() };
 
   const provider = String(process.env.TUIN_TTS_PROVIDER || "sarvam").trim().toLowerCase();
@@ -197,13 +244,18 @@ async function synthesizeSpeech(text) {
   }
 
   try {
-    const chunks = splitTextForSarvam(clean, 900);
-    const parts = [];
+    const chunks = splitTextForSarvam(clean, 420);
+    const parts = new Array(chunks.length);
     let mime = "audio/wav";
-    for (const chunk of chunks) {
-      const part = await synthesizeSarvamChunk(chunk, apiKey, voiceId);
-      parts.push(part.buffer);
-      mime = part.mime || mime;
+    // Bounded concurrency (2 chunks at a time) avoids long sequential stalls and burst 429s
+    for (let i = 0; i < chunks.length; i += 2) {
+      const batch = chunks.slice(i, i + 2).map((chunk, offset) =>
+        synthesizeSarvamChunk(chunk, apiKey, voiceId).then((res) => {
+          parts[i + offset] = res.buffer;
+          if (res.mime) mime = res.mime;
+        })
+      );
+      await Promise.all(batch);
     }
     const finalBuffer = mime === "audio/wav" ? concatWavBuffers(parts) : Buffer.concat(parts);
     _lastSarvamFailed = false;
