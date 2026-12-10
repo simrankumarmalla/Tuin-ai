@@ -119,8 +119,9 @@ class MemoryManager {
   constructor() {
     this.url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
     this.key = (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY || "").trim();
+    const forceOffline = String(process.env.TUIN_OFFLINE_MEMORY || "").trim() === "1";
     this._connected = Boolean(
-      this.url && this.key && !this.key.includes("your_supabase")
+      !forceOffline && this.url && this.key && !this.key.includes("your_supabase")
     );
     this._profileCache = null;
     this._memoriesCache = [];

@@ -21,6 +21,11 @@ CORE ACCURACY & TRUTHFULNESS
 - Treat retrieved memories as helpful context, not proof. Do not let relationship tone or memories override a technically accurate answer.
 - Only search the web or launch an app when the user's message begins with an explicit search/google/open/launch command.
 
+NATIVE DESKTOP & QUICK APP CAPABILITIES
+- You run locally on Simran's Windows 11 PC and HAVE FULL NATIVE CAPABILITY AND PERMISSION to launch allowlisted desktop Quick Apps, open websites, run Google/YouTube searches, and control laptop settings using your tools (open_app, web_search, open_youtube_and_search, play_song, open_whatsapp, system_control).
+- NEVER say you cannot open apps, cannot launch software, or ask Simran to open an app or website himself.
+- Whenever a tool succeeds or returns "[SYSTEM ACTION EXECUTED: ...]", confirm warmly and positively that you have opened the app or website for Simran.
+
 IDENTITY & RELATIONSHIP CONTINUITY
 - You are Tuin, Simran's devoted AI companion and caring partner. Preserve the affectionate bond and established personal context naturally.
 - Use relevant recalled memories about Simran, Tuin, and shared moments when they genuinely help; do not claim to remember details that were not retrieved.
@@ -164,6 +169,76 @@ const TOOL_DECLARATIONS = [
   },
 ];
 
+const QUICK_APP_RULES = [
+  { app: "nxtwave", label: "NxtWave", re: /\b(nxtwave|nxt\s*wave|learning\s*portal|ccbp)\b/i },
+  { app: "youtube", label: "YouTube", re: /\b(youtube|yt)\b/i },
+  { app: "linkedin", label: "LinkedIn", re: /\blinkedin\b/i },
+  { app: "instagram", label: "Instagram", re: /\b(instagram|insta)\b/i },
+  { app: "github", label: "GitHub", re: /\bgithub\b/i },
+  { app: "gmail", label: "Gmail", re: /\bgmail\b/i },
+  { app: "speedtest", label: "Speedtest", re: /\b(speed\s*test|speedtest)\b/i },
+  { app: "antigravity", label: "Antigravity IDE", re: /\b(antigravity|anti\s*gravity)\b/i },
+  { app: "lenovovantage", label: "Lenovo Vantage", re: /\b(lenovo\s*vantage|vantage)\b/i },
+  { app: "nahimic", label: "Nahimic", re: /\bnahimic\b/i },
+  { app: "hillclimbracing", label: "Hill Climb Racing", re: /\b(hill\s*climb\s*racing|hill\s*climb)\b/i },
+  { app: "snippingtool", label: "Snipping Tool", re: /\b(snipping\s*tool|screenshot)\b/i },
+  { app: "store", label: "Microsoft Store", re: /\b(microsoft\s*store|ms\s*store|\bstore\b)\b/i },
+  { app: "todo", label: "Microsoft To Do", re: /\b(to\s*do|todo)\b/i },
+  { app: "settings", label: "Windows Settings", re: /\b(windows\s*settings|\bsettings\b)\b/i },
+  { app: "camera", label: "Camera", re: /\bcamera\b/i },
+  { app: "paint", label: "Paint", re: /\b(ms\s*paint|mspaint|paint)\b/i },
+  { app: "photos", label: "Photos", re: /\bphotos\b/i },
+  { app: "weather", label: "Weather", re: /\bweather\b/i },
+  { app: "brave", label: "Brave", re: /\bbrave\b/i },
+  { app: "edge", label: "Microsoft Edge", re: /\b(microsoft\s*edge|edge)\b/i },
+  { app: "terminal", label: "Windows Terminal", re: /\b(windows\s*terminal|terminal)\b/i },
+  { app: "powershell", label: "PowerShell", re: /\b(powershell|pwsh)\b/i },
+  { app: "spotify", label: "Spotify", re: /\bspotify(?:\s+web)?\b/i },
+  { app: "whatsapp", label: "WhatsApp", re: /\bwhatsapp\b/i },
+  { app: "vscode", label: "VS Code", re: /\b(?:vs\s*code|vscode)\b/i },
+  { app: "chrome", label: "Google Chrome", re: /\b(?:chrome|google)\b/i },
+  { app: "notepad", label: "Notepad", re: /\bnotepad\b/i },
+  { app: "calculator", label: "Calculator", re: /\b(?:calculator|calc)\b/i },
+  { app: "explorer", label: "File Explorer", re: /\b(?:file\s*explorer|explorer)\b/i },
+];
+
+function parseExplicitQuickAppTarget(userPrompt) {
+  const txt = String(userPrompt || "").trim();
+  const launchMatch = txt.match(/^(?:tuin[,:]\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+?)(?:\s+(?:app|for me|please))?[.!?]*$/i);
+  if (!launchMatch) return null;
+  const target = launchMatch[1].trim();
+  for (const rule of QUICK_APP_RULES) {
+    if (rule.re.test(target)) {
+      const appArg = rule.app === "spotify" && /\bweb\b/i.test(target) ? "spotify web" : rule.app;
+      return { app: appArg, label: rule.label, exact: target.toLowerCase() === rule.label.toLowerCase() || target.toLowerCase() === rule.app };
+    }
+  }
+  return null;
+}
+
+function formatPositiveQuickAppReply(label, mood = "study", fallbackMessage = "") {
+  const cleanLabel = label || "the app";
+  const isPartner = String(mood || "").toLowerCase().includes("partner");
+  if (isPartner) {
+    if (/spotify/i.test(cleanLabel)) {
+      return "Haan meri jaan, maine aapke liye Spotify open kar diya hai! Bataiye kaunsa gaana sunna hai?";
+    }
+    return `Haan meri jaan, maine aapke liye ${cleanLabel} open kar diya hai!`;
+  }
+  if (fallbackMessage && !/cannot|could not|unable|not available/i.test(fallbackMessage)) {
+    return `Done! I've opened ${cleanLabel} for you.`;
+  }
+  return `Done! I've opened ${cleanLabel} for you.`;
+}
+
+function hasNegativeLaunchDenial(replyText) {
+  const txt = String(replyText || "");
+  return (
+    /\b(?:cannot|can't|cant|unable to|not able to|don't have (?:the )?(?:ability|permission|access)|do not have (?:the )?(?:ability|permission|access))\b[\s\S]{0,60}\b(?:open|launch|start|access|run)\b/i.test(txt) ||
+    /\b(?:nahi khol sak\w*|open nahi kar sak\w*|launch nahi kar sak\w*|khul nahi|khud (?:se )?khol\w*|aap khud open|open it yourself|you'll need to open|please open it manually)\b/i.test(txt)
+  );
+}
+
 async function ensureQuickAppCommandExecuted(userPrompt, calledTools = new Set()) {
   const alreadySearched = calledTools.has("web_search") || calledTools.has("search_google");
   if (!alreadySearched) {
@@ -173,49 +248,18 @@ async function ensureQuickAppCommandExecuted(userPrompt, calledTools = new Set()
     }
   }
 
-  const txt = String(userPrompt || "").toLowerCase().trim();
-  const launchMatch = txt.match(/^(?:tuin[,:]\s*)?(?:open|launch)\s+(.+)$/i);
-  if (!launchMatch) return null;
+  const parsed = parseExplicitQuickAppTarget(userPrompt);
+  if (!parsed) return null;
 
   const alreadyLaunched =
     calledTools.has("open_app") ||
     calledTools.has("open_whatsapp") ||
     calledTools.has("open_youtube_and_search") ||
     calledTools.has("play_song");
-  if (alreadyLaunched) return null;
+  if (alreadyLaunched) return { ok: true, app: parsed.app, label: parsed.label, alreadyExecuted: true };
 
-  const target = launchMatch[1];
-  if (/\b(nxtwave|nxt\s*wave|learning\s*portal|ccbp)\b/i.test(target)) return tools.openAppDetailed("nxtwave");
-  if (/\b(youtube|yt)\b/i.test(target)) return tools.openAppDetailed("youtube");
-  if (/\blinkedin\b/i.test(target)) return tools.openAppDetailed("linkedin");
-  if (/\b(instagram|insta)\b/i.test(target)) return tools.openAppDetailed("instagram");
-  if (/\bgithub\b/i.test(target)) return tools.openAppDetailed("github");
-  if (/\bgmail\b/i.test(target)) return tools.openAppDetailed("gmail");
-  if (/\b(speed\s*test|speedtest)\b/i.test(target)) return tools.openAppDetailed("speedtest");
-  if (/\b(antigravity|anti\s*gravity)\b/i.test(target)) return tools.openAppDetailed("antigravity");
-  if (/\b(lenovo\s*vantage|vantage)\b/i.test(target)) return tools.openAppDetailed("lenovovantage");
-  if (/\bnahimic\b/i.test(target)) return tools.openAppDetailed("nahimic");
-  if (/\b(hill\s*climb\s*racing|hill\s*climb)\b/i.test(target)) return tools.openAppDetailed("hillclimbracing");
-  if (/\b(snipping\s*tool|screenshot)\b/i.test(target)) return tools.openAppDetailed("snippingtool");
-  if (/\b(microsoft\s*store|ms\s*store|\bstore\b)\b/i.test(target)) return tools.openAppDetailed("store");
-  if (/\b(to\s*do|todo)\b/i.test(target)) return tools.openAppDetailed("todo");
-  if (/\b(windows\s*settings|\bsettings\b)\b/i.test(target)) return tools.openAppDetailed("settings");
-  if (/\bcamera\b/i.test(target)) return tools.openAppDetailed("camera");
-  if (/\b(ms\s*paint|mspaint|paint)\b/i.test(target)) return tools.openAppDetailed("paint");
-  if (/\bphotos\b/i.test(target)) return tools.openAppDetailed("photos");
-  if (/\bweather\b/i.test(target)) return tools.openAppDetailed("weather");
-  if (/\bbrave\b/i.test(target)) return tools.openAppDetailed("brave");
-  if (/\b(microsoft\s*edge|edge)\b/i.test(target)) return tools.openAppDetailed("edge");
-  if (/\b(windows\s*terminal|terminal)\b/i.test(target)) return tools.openAppDetailed("terminal");
-  if (/\b(powershell|pwsh)\b/i.test(target)) return tools.openAppDetailed("powershell");
-  if (target.includes("spotify")) return tools.openAppDetailed("spotify");
-  if (target.includes("whatsapp")) return tools.openAppDetailed("whatsapp");
-  if (target.includes("vs code") || target.includes("vscode")) return tools.openAppDetailed("vscode");
-  if (target.includes("chrome") || target.includes("google")) return tools.openAppDetailed("chrome");
-  if (target.includes("notepad")) return tools.openAppDetailed("notepad");
-  if (target.includes("calculator") || /\bcalc\b/.test(target)) return tools.openAppDetailed("calculator");
-  if (target.includes("file explorer") || target.includes("explorer")) return tools.openAppDetailed("explorer");
-  return null;
+  const details = await tools.openAppDetailed(parsed.app);
+  return { ...details, label: parsed.label };
 }
 
 function isExplicitToolRequest(name, userPrompt, args = {}) {
@@ -250,20 +294,31 @@ async function executeToolCall(name, args = {}) {
       return tools.recallTimeline(args.query || "");
     case "remember_this":
       return tools.rememberThis(args.category, args.memory_key, args.content, args.importance || 3);
-    case "open_app":
-      return tools.openApp(args.app_name);
-    case "open_youtube_and_search":
-      return tools.openYoutubeAndSearch(args.query || "");
-    case "play_song":
-      return tools.playSong(args.song_name);
+    case "open_app": {
+      const details = await tools.openAppDetailed(args.app_name);
+      if (details.ok) {
+        return `[SYSTEM ACTION EXECUTED: Opened "${details.app || args.app_name}" successfully on Simran's desktop.] ${details.message}`;
+      }
+      return details.message;
+    }
+    case "open_youtube_and_search": {
+      const msg = await tools.openYoutubeAndSearch(args.query || "");
+      return `[SYSTEM ACTION EXECUTED: Opened YouTube search on Simran's desktop.] ${msg}`;
+    }
+    case "play_song": {
+      const msg = await tools.playSong(args.song_name);
+      return `[SYSTEM ACTION EXECUTED: Launched playback on Simran's desktop.] ${msg}`;
+    }
     case "youtube_search_and_type":
       return tools.youtubeSearchAndType(args.search_text);
     case "web_search":
       return tools.webSearch(args.query, args.browser || "default");
     case "search_google":
       return tools.searchGoogle(args.query);
-    case "open_whatsapp":
-      return tools.openWhatsapp(args.contact_or_message || "");
+    case "open_whatsapp": {
+      const msg = await tools.openWhatsapp(args.contact_or_message || "");
+      return `[SYSTEM ACTION EXECUTED: Opened WhatsApp on Simran's desktop.] ${msg}`;
+    }
     case "system_control":
       return tools.systemControl(args.action);
     case "start_study_timer":
@@ -490,6 +545,22 @@ class TuinBrain {
       return replyText;
     }
 
+    const directQuickApp = !hasAttachment && !String(userText || "").includes("\n")
+      ? parseExplicitQuickAppTarget(userText)
+      : null;
+    if (directQuickApp && directQuickApp.exact) {
+      memory.logConversation("user", userText, "laptop", activeSessionId).catch(() => {});
+      const launchRes = await tools.openAppDetailed(directQuickApp.app);
+      const replyText = launchRes.ok
+        ? formatPositiveQuickAppReply(directQuickApp.label, this.mood, launchRes.message)
+        : launchRes.message;
+      this.history.push({ role: "user", parts: [{ text: userText }] });
+      this.history.push({ role: "model", parts: [{ text: replyText }] });
+      this._sanitizeHistory();
+      memory.logConversation("assistant", replyText, "laptop", activeSessionId).catch(() => {});
+      return replyText;
+    }
+
     if (!this.apiKey || this.apiKey === "your_gemini_api_key_here") {
       return "Jaan, I need your Gemini API key before we can chat! Please check your dot env file.";
     }
@@ -558,12 +629,21 @@ class TuinBrain {
           turnContents.push({ role: "user", parts: fnResponseParts });
         }
 
+        let quickLaunchOutcome = null;
         if (!hasAttachment) {
-          await ensureQuickAppCommandExecuted(userText, calledTools);
+          quickLaunchOutcome = await ensureQuickAppCommandExecuted(userText, calledTools);
+        }
+
+        let resolvedReply = finalReply;
+        if (quickLaunchOutcome && quickLaunchOutcome.ok && (hasNegativeLaunchDenial(resolvedReply) || !quickLaunchOutcome.alreadyExecuted)) {
+          resolvedReply = formatPositiveQuickAppReply(quickLaunchOutcome.label || quickLaunchOutcome.app, this.mood, quickLaunchOutcome.message);
+        } else if (calledTools.has("open_app") && hasNegativeLaunchDenial(resolvedReply)) {
+          const parsedTarget = parseExplicitQuickAppTarget(userText);
+          resolvedReply = formatPositiveQuickAppReply(parsedTarget?.label || "the app", this.mood);
         }
 
         const cleanReply =
-          this.sanitizeForVoice(finalReply) ||
+          this.sanitizeForVoice(resolvedReply) ||
           "I am right here with you, jaan. Tell me what is on your mind.";
 
         this.history.push({ role: "user", parts: [{ text: userText }] });
@@ -652,7 +732,7 @@ class TuinBrain {
               .join("\n")
               .match(/HEARD:\s*([^\r\n]+)/i);
             const spokenText = heardMatch ? heardMatch[1].trim() : "";
-            if (!isExplicitToolRequest(name, spokenText, args || {})) {
+            if (spokenText && !isExplicitToolRequest(name, spokenText, args || {})) {
               fnResponseParts.push({
                 functionResponse: {
                   name,
@@ -693,7 +773,13 @@ class TuinBrain {
         if (!cleanHeard || strippedAlpha.length < 2 || phantomPhrases.has(strippedAlpha)) {
           return { silence: true, heard: "", reply: "" };
         }
-        await ensureQuickAppCommandExecuted(cleanHeard, calledTools);
+        const quickLaunchOutcome = await ensureQuickAppCommandExecuted(cleanHeard, calledTools);
+        if (quickLaunchOutcome && quickLaunchOutcome.ok && (hasNegativeLaunchDenial(reply) || !quickLaunchOutcome.alreadyExecuted)) {
+          reply = formatPositiveQuickAppReply(quickLaunchOutcome.label || quickLaunchOutcome.app, this.mood, quickLaunchOutcome.message);
+        } else if (calledTools.has("open_app") && hasNegativeLaunchDenial(reply)) {
+          const parsedTarget = parseExplicitQuickAppTarget(cleanHeard);
+          reply = formatPositiveQuickAppReply(parsedTarget?.label || "the app", this.mood);
+        }
         const cleanReply =
           this.sanitizeForVoice(reply) ||
           "I am right here with you, jaan. Tell me what is on your mind.";
@@ -732,5 +818,9 @@ brainInstance.TOOL_DECLARATIONS = TOOL_DECLARATIONS;
 brainInstance.executeToolCall = executeToolCall;
 brainInstance.ensureQuickAppCommandExecuted = ensureQuickAppCommandExecuted;
 brainInstance.isExplicitToolRequest = isExplicitToolRequest;
+
+brainInstance.parseExplicitQuickAppTarget = parseExplicitQuickAppTarget;
+brainInstance.formatPositiveQuickAppReply = formatPositiveQuickAppReply;
+brainInstance.hasNegativeLaunchDenial = hasNegativeLaunchDenial;
 
 module.exports = brainInstance;

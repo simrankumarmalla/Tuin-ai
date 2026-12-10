@@ -6,7 +6,7 @@
   <title>TUIN</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="alternate icon" href="/tuin_icon.ico" />
-  <link rel="stylesheet" href="/css/style.css?v=20261234" />
+  <link rel="stylesheet" href="/css/style.css?v=20261236" />
 </head>
 <body>
   <div class="mood-wave-curtain hidden" id="moodWaveCurtain" aria-hidden="true"></div>
@@ -59,28 +59,37 @@
       <section class="left-panel">
         <div class="stage-viewport" id="stageViewport">
           <div id="threeHeartBg" class="three-bg-layer"></div>
+          <div id="ambientBgLayer" class="ambient-bg-layer" aria-hidden="true">
+            <div class="ambient-zone ambient-zone-left" id="ambientZoneLeft"></div>
+            <div class="ambient-zone ambient-zone-right" id="ambientZoneRight"></div>
+          </div>
           <canvas id="avatarCanvas" class="avatar-canvas"></canvas>
         </div>
 
-        <!-- Dual-State Live Audio Visualizer + True Pause/Resume Speech Toggle -->
-        <div class="dual-viz-bar" id="dualAudioViz" data-state="idle">
-          <span class="viz-state-dot" id="vizStateDot"></span>
-          <div class="viz-bars" id="dualVizBars">
-            <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
-            <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
-            <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
-            <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+        <div class="caption-card" id="live-transcript">
+          <div class="caption-main">
+            <div class="caption-label">Live Transcript</div>
+            <div class="caption-words" id="captionWords">
+              <span class="word-upcoming">Waiting for your voice, meri jaan...</span>
+            </div>
           </div>
-          <span class="viz-state-label" id="vizStateLabel">Ready for voice or text</span>
-          <button type="button" class="icon-btn compact-stop-btn" id="btnStopSpeaking" data-tip="stopSpeaking" aria-label="Pause Speaking">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-          </button>
-        </div>
 
-        <div class="caption-card">
-          <div class="caption-label">Live Transcript</div>
-          <div class="caption-words" id="captionWords">
-            <span class="word-upcoming">Waiting for your voice, meri jaan...</span>
+          <!-- Dual-State Live Audio Visualizer + True Pause/Resume Speech Toggle (Vertical Right Dock) -->
+          <div class="dual-viz-bar" id="dualAudioViz" data-state="idle">
+            <div class="viz-status-row">
+              <span class="viz-state-dot" id="vizStateDot"></span>
+              <span class="viz-state-label" id="vizStateLabel">Ready for voice or text</span>
+            </div>
+            <div class="viz-controls-row">
+              <div class="viz-bars" id="dualVizBars">
+                <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+                <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+                <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+              </div>
+              <button type="button" class="icon-btn compact-stop-btn" id="btnStopSpeaking" data-tip="stopSpeaking" aria-label="Pause Speaking">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -738,6 +747,6 @@
   <script type="module" src="/js/particles.js?v=20261234"></script>
   <script src="/js/lipsync.js?v=20261234"></script>
   <script src="/js/avatar.js?v=20261234"></script>
-  <script src="/js/app.js?v=20261235"></script>
+  <script src="/js/app.js?v=20261236"></script>
 </body>
 </html>

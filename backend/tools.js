@@ -337,17 +337,19 @@ async function openAppDetailed(appName) {
           ? "Opening Spotify Web in your browser for you, meri jaan."
           : `Could not open Spotify Web: ${error}`;
       } else {
-        await execFileAsync(
-          "powershell",
-          [
-            "-NoProfile",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-            "Get-Process Spotify -ErrorAction SilentlyContinue | Where-Object { -not $_.Responding } | Stop-Process -Force -ErrorAction SilentlyContinue",
-          ],
-          { windowsHide: true, timeout: 3000 }
-        ).catch(() => {});
+        if (process.env.TUIN_TEST_DRY_LAUNCH !== "1") {
+          await execFileAsync(
+            "powershell",
+            [
+              "-NoProfile",
+              "-WindowStyle",
+              "Hidden",
+              "-Command",
+              "Get-Process Spotify -ErrorAction SilentlyContinue | Where-Object { -not $_.Responding } | Stop-Process -Force -ErrorAction SilentlyContinue",
+            ],
+            { windowsHide: true, timeout: 3000 }
+          ).catch(() => {});
+        }
         const roaming = path.join(process.env.APPDATA || "", "Spotify", "Spotify.exe");
         if (fs.existsSync(roaming)) {
           spawnExeDetached(roaming);

@@ -587,17 +587,26 @@
   // -------------------------------------------------------------------------
   // Interactive Hover Pill (i | Button Name) + 200ms Persistence + Popover
   // -------------------------------------------------------------------------
-  function positionFloatingBox(el, anchorRect, preferAbove = true) {
+  function positionFloatingBox(el, anchorRect, preferAbove = true, preferRight = false) {
     el.style.left = "0px";
     el.style.top = "0px";
     const boxRect = el.getBoundingClientRect();
-    let left = anchorRect.left + anchorRect.width / 2 - boxRect.width / 2;
-    left = Math.max(10, Math.min(window.innerWidth - boxRect.width - 10, left));
+    let left;
+    let top;
 
-    let top = preferAbove ? anchorRect.top - boxRect.height - 10 : anchorRect.bottom + 10;
-    if (top < 8) top = anchorRect.bottom + 10;
-    if (top + boxRect.height > window.innerHeight - 8) {
-      top = Math.max(8, anchorRect.top - boxRect.height - 10);
+    if (preferRight) {
+      left = Math.min(window.innerWidth - boxRect.width - 10, anchorRect.right + 10);
+      top = anchorRect.top + anchorRect.height / 2 - boxRect.height / 2;
+      top = Math.max(8, Math.min(window.innerHeight - boxRect.height - 8, top));
+    } else {
+      left = anchorRect.left + anchorRect.width / 2 - boxRect.width / 2;
+      left = Math.max(10, Math.min(window.innerWidth - boxRect.width - 10, left));
+
+      top = preferAbove ? anchorRect.top - boxRect.height - 10 : anchorRect.bottom + 10;
+      if (top < 8) top = anchorRect.bottom + 10;
+      if (top + boxRect.height > window.innerHeight - 8) {
+        top = Math.max(8, anchorRect.top - boxRect.height - 10);
+      }
     }
     el.style.left = `${Math.round(left)}px`;
     el.style.top = `${Math.round(top)}px`;
@@ -613,7 +622,8 @@
     activeHoverTarget = btn;
     hoverPillName.textContent = meta.name;
     hoverPill.classList.remove("hidden");
-    positionFloatingBox(hoverPill, btn.getBoundingClientRect(), true);
+    const isLeftToolbarBtn = Boolean(btn.closest?.("#leftActionToolbar"));
+    positionFloatingBox(hoverPill, btn.getBoundingClientRect(), !isLeftToolbarBtn, isLeftToolbarBtn);
   }
 
   function scheduleHideHoverPill() {
@@ -3520,6 +3530,167 @@
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Mode Ambient Backgrounds (Partner Broken-Heart Stars & Study Code Streams)
+  // -------------------------------------------------------------------------
+  const stageViewportEl = $("stageViewport");
+  const ambientZoneLeft = $("ambientZoneLeft");
+  const ambientZoneRight = $("ambientZoneRight");
+  let lastAmbientGeometry = null;
+
+  const BROKEN_HEART_STAR_SVG =
+    `<svg viewBox="0 0 28 24" aria-hidden="true">` +
+    `<path class="star-shard-pink" d="M14 6.5 C12.4 3.8, 9.2 2.4, 6.2 3.2 C2.8 4.2, 1.2 7.6, 2.0 11.4 C2.8 15.6, 7.6 19.6, 13.4 22.8 L14.8 18.2 L12.3 14.6 L15.2 10.6 L14 6.5 Z"/>` +
+    `<path class="star-shard-gold" d="M15.4 6.5 C17.0 3.8, 20.2 2.4, 23.2 3.2 C26.6 4.2, 28.0 7.6, 27.2 11.4 C26.4 15.6, 21.6 19.6, 15.8 22.8 L16.2 18.2 L13.8 14.6 L16.6 10.6 L15.4 6.5 Z"/>` +
+    `</svg>`;
+
+  const STUDY_CODE_SNIPPETS = [
+    ["def binary_search(arr, x):", "  lo, hi = 0, len(arr) - 1", "  while lo <= hi:", "    mid = (lo + hi) // 2", "    if arr[mid] == x: return mid"],
+    ["const memo = new Map();", "function dp(i, mask) {", "  if (i === n) return 1;", "  const k = (i << 10) | mask;", "  return memo.get(k) ?? 0;", "}"],
+    ["vector<int> topoSort(int n) {", "  queue<int> q;", "  for (int v : adj[u]) {", "    if (--indeg[v] == 0) q.push(v);", "  }", "}"],
+    ["SELECT session_id, summary", "FROM public.conversations", "WHERE mood = 'study'", "ORDER BY created_at DESC", "LIMIT 8;"],
+    ["async function solveGraph(g) {", "  const dist = Array(g.n).fill(1e9);", "  dist[0] = 0;", "  return dist;", "}"],
+    ["class TreeNode {", "  constructor(val, l, r) {", "    this.val = val;", "    this.left = l; this.right = r;", "  }", "}"],
+  ];
+
+  function populateAmbientZone(zoneEl, seedOffset) {
+    if (!zoneEl) return;
+    zoneEl.innerHTML = "";
+
+    const partnerField = document.createElement("div");
+    partnerField.className = "partner-ambient-field";
+    const starPositions = [
+      { left: 10, top: 8, size: 15, dur: 2.8, delay: 0.1 },
+      { left: 48, top: 15, size: 20, dur: 3.5, delay: 0.9 },
+      { left: 76, top: 7, size: 13, dur: 2.4, delay: 1.4 },
+      { left: 22, top: 29, size: 18, dur: 3.1, delay: 0.5 },
+      { left: 64, top: 34, size: 14, dur: 2.9, delay: 1.8 },
+      { left: 14, top: 48, size: 21, dur: 3.7, delay: 0.3 },
+      { left: 52, top: 53, size: 15, dur: 2.6, delay: 1.2 },
+      { left: 82, top: 46, size: 17, dur: 3.3, delay: 2.0 },
+      { left: 28, top: 68, size: 14, dur: 2.7, delay: 0.7 },
+      { left: 68, top: 74, size: 19, dur: 3.4, delay: 1.6 },
+      { left: 16, top: 85, size: 16, dur: 3.0, delay: 0.4 },
+      { left: 54, top: 88, size: 13, dur: 2.5, delay: 1.1 },
+    ];
+    for (let i = 0; i < starPositions.length; i++) {
+      const sp = starPositions[i];
+      const star = document.createElement("div");
+      star.className = "broken-heart-star";
+      star.style.left = `${(sp.left + seedOffset * 5) % 86}%`;
+      star.style.top = `${sp.top}%`;
+      star.style.width = `${sp.size}px`;
+      star.style.height = `${Math.round(sp.size * 0.86)}px`;
+      star.style.setProperty("--sparkle-dur", `${sp.dur}s`);
+      star.style.setProperty("--sparkle-delay", `-${(sp.delay + seedOffset * 0.4).toFixed(2)}s`);
+      star.innerHTML = BROKEN_HEART_STAR_SVG;
+      partnerField.appendChild(star);
+    }
+
+    const studyField = document.createElement("div");
+    studyField.className = "study-ambient-field";
+    for (let col = 0; col < 2; col++) {
+      const colEl = document.createElement("div");
+      colEl.className = "code-stream-col";
+      const track = document.createElement("div");
+      track.className = "code-stream-track";
+      track.style.setProperty("--stream-dur", `${16 + col * 4 + seedOffset * 2}s`);
+      track.style.setProperty("--stream-delay", `-${col * 3 + seedOffset * 1.5}s`);
+
+      const lines = [];
+      for (let blockIdx = 0; blockIdx < 3; blockIdx++) {
+        const snippet = STUDY_CODE_SNIPPETS[(col + blockIdx + seedOffset) % STUDY_CODE_SNIPPETS.length];
+        for (const ln of snippet) lines.push(ln);
+        lines.push("");
+      }
+      // Duplicate block seamlessly for continuous bottom-to-top scroll
+      const fullLines = [...lines, ...lines];
+      for (const ln of fullLines) {
+        const div = document.createElement("div");
+        if (!ln) {
+          div.innerHTML = "&nbsp;";
+        } else {
+          if (/^(def |const |function |vector|SELECT |async |class )/.test(ln)) {
+            div.className = "code-accent";
+          }
+          div.textContent = ln;
+        }
+        track.appendChild(div);
+      }
+      colEl.appendChild(track);
+      studyField.appendChild(colEl);
+    }
+
+    zoneEl.appendChild(partnerField);
+    zoneEl.appendChild(studyField);
+  }
+
+  function updateAmbientExclusionZones() {
+    if (!stageViewportEl || !ambientZoneLeft || !ambientZoneRight) return;
+    const stageRect = stageViewportEl.getBoundingClientRect();
+    const W = stageRect.width;
+    const H = stageRect.height;
+    if (W <= 0 || H <= 0) return;
+
+    // Exact portrait framing formula matching avatar.js (cardRatio 2048/2201)
+    const pH = Math.max(100, H * 0.89);
+    const pW = Math.max(95, Math.min(W * 0.86, pH * (2048 / 2201)));
+    const portraitLeft = Math.max(0, (W - pW) / 2);
+    const portraitRight = Math.min(W, (W + pW) / 2);
+
+    const headerEl = document.querySelector(".top-header");
+    const headerRect = headerEl ? headerEl.getBoundingClientRect() : null;
+    const headerBottomOffset = headerRect ? Math.max(0, headerRect.bottom - stageRect.top) : 0;
+    const safeTop = Math.max(8, Math.round(headerBottomOffset + 8));
+
+    const rightPanelEl = $("chatDropZone");
+    const rightRect = rightPanelEl ? rightPanelEl.getBoundingClientRect() : null;
+    const visibleStageRight = rightRect && rightRect.left > stageRect.left && rightRect.left < stageRect.right
+      ? rightRect.left - stageRect.left
+      : W;
+
+    const padX = 18;
+    const leftW = Math.max(0, Math.floor(portraitLeft - padX - 8));
+    const rightStart = Math.ceil(portraitRight + padX);
+    const rightW = Math.max(0, Math.floor(visibleStageRight - rightStart - 8));
+
+    ambientZoneLeft.style.left = "6px";
+    ambientZoneLeft.style.top = `${safeTop}px`;
+    ambientZoneLeft.style.bottom = "8px";
+    ambientZoneLeft.style.width = `${leftW}px`;
+    ambientZoneLeft.classList.toggle("hidden", leftW < 34);
+
+    ambientZoneRight.style.left = `${rightStart}px`;
+    ambientZoneRight.style.top = `${safeTop}px`;
+    ambientZoneRight.style.bottom = "8px";
+    ambientZoneRight.style.width = `${rightW}px`;
+    ambientZoneRight.classList.toggle("hidden", rightW < 34);
+
+    lastAmbientGeometry = {
+      stageRect: { left: stageRect.left, top: stageRect.top, width: W, height: H },
+      portraitBox: {
+        left: stageRect.left + portraitLeft,
+        right: stageRect.left + portraitRight,
+        top: stageRect.top + (H - pH) / 2,
+        bottom: stageRect.top + (H + pH) / 2,
+      },
+      leftWingWidth: leftW,
+      rightWingWidth: rightW,
+      safeTop,
+    };
+  }
+
+  function initAmbientBackgrounds() {
+    populateAmbientZone(ambientZoneLeft, 0);
+    populateAmbientZone(ambientZoneRight, 1);
+    updateAmbientExclusionZones();
+    if (stageViewportEl && typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(updateAmbientExclusionZones).observe(stageViewportEl);
+    }
+    window.addEventListener("resize", updateAmbientExclusionZones);
+  }
+  initAmbientBackgrounds();
+
   window.TuinDebug = {
     getState() {
       return {
@@ -3536,6 +3707,10 @@
         blobRevokeCount,
         lastAudioEvent,
       };
+    },
+    getAmbientGeometry() {
+      updateAmbientExclusionZones();
+      return lastAmbientGeometry;
     },
     pushThinking,
     playVoiceReply,
