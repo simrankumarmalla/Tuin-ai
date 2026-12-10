@@ -6,36 +6,13 @@
   <title>TUIN</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="alternate icon" href="/tuin_icon.ico" />
-  <link rel="stylesheet" href="/css/style.css?v=20261237" />
+  <link rel="stylesheet" href="/css/style.css?v=20261238" />
 </head>
 <body>
   <div class="mood-wave-curtain hidden" id="moodWaveCurtain" aria-hidden="true"></div>
 
   <div class="app-shell">
-    <!-- Upper-Left Vertical Action Toolbar (Dedicated Grid Column) -->
-    <aside class="left-action-toolbar" id="leftActionToolbar" aria-label="Quick Actions">
-      <button type="button" class="icon-btn refresh-btn" id="btnRefresh" data-tip="refresh" aria-label="Refresh App">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-      </button>
-
-      <button type="button" class="icon-btn" id="btnMood" data-tip="mood" aria-label="Mood Switcher">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-      </button>
-
-      <button type="button" class="icon-btn" id="btnQuickApps" data-tip="quickApps" aria-label="Quick Apps">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
-      </button>
-
-      <button type="button" class="icon-btn" id="btnSettings" data-tip="settings" aria-label="Settings and Memory">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-      </button>
-
-      <button type="button" class="icon-btn" id="btnHeaderLock" data-tip="headerLock" aria-label="Lock or Logout">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-      </button>
-    </aside>
-
-    <!-- Center Top Header: Brand (left) + Right-Side Horizontal Status Bar -->
+    <!-- Top Header: Brand (left) + Exact Top-Right Bar (Mood -> Ping -> Voice -> Synced -> Battery -> Three-Dot Menu) -->
     <header class="top-header">
       <div class="header-top-row">
         <div class="brand-group">
@@ -44,16 +21,38 @@
           <span class="panel-subtitle" id="avatarStateLabel">Online</span>
         </div>
 
-        <div class="status-pills" id="rightStatusBar" aria-label="System Status">
+        <div class="status-pills" id="rightStatusBar" aria-label="System Status and Controls">
+          <button type="button" class="icon-btn" id="btnMood" data-tip="mood" aria-label="Mood Switcher">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          </button>
           <span class="pill ping-pill" id="pillPing" data-tip="pillPing">Ping -- ms</span>
           <span class="pill" id="pillVoice" data-tip="pillVoice">Voice On</span>
           <span class="pill" id="pillCloud" data-tip="pillCloud">Syncing</span>
           <span class="pill" id="pillBattery" data-tip="pillBattery">--%</span>
+          <div class="top-menu-wrap" id="topMenuWrap">
+            <button type="button" class="icon-btn" id="btnTopMenu" data-tip="topMenu" aria-label="More Options" aria-expanded="false" aria-haspopup="menu">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.85"/><circle cx="12" cy="12" r="1.85"/><circle cx="12" cy="19" r="1.85"/></svg>
+            </button>
+            <div class="top-menu-dropdown hidden" id="topMenuPopover" role="menu" aria-label="Workspace Menu">
+              <button type="button" class="top-menu-item" id="btnQuickApps" role="menuitem" data-tip="quickApps" aria-label="Quick Apps">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
+                <span>Quick Apps</span>
+              </button>
+              <button type="button" class="top-menu-item" id="btnSettings" role="menuitem" data-tip="settings" aria-label="Settings and Memory">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>Settings</span>
+              </button>
+              <button type="button" class="top-menu-item" id="btnHeaderLock" role="menuitem" data-tip="headerLock" aria-label="Lock or Logout">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span>Lock</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
 
-    <!-- Center Column: Prominent 3D Avatar Stage + Unclipped Live Transcript Card -->
+    <!-- Expanded Center Column: Full-Left 3D Avatar Stage + Unclipped Live Transcript Card -->
     <main class="left-panel">
         <div class="stage-viewport" id="stageViewport">
           <div id="threeHeartBg" class="three-bg-layer"></div>
@@ -129,13 +128,6 @@
           <span class="thinking-text">TUIN is thinking...</span>
         </div>
 
-        <div class="attach-chip hidden" id="attachChip">
-          <span id="attachChipName">Attached file</span>
-          <button type="button" class="icon-btn mini-btn" id="btnRemoveAttach" data-tip="removeAttach" aria-label="Remove Attachment">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          </button>
-        </div>
-
         <!-- Non-Blocking Live Voice Dock (Never blocks text box!) -->
         <div class="live-voice-dock hidden" id="micPopup" data-voice-state="calibrating">
           <div class="live-orb-wrap">
@@ -163,14 +155,21 @@
           </div>
         </div>
 
-        <!-- 8-Line Multiline Input Dock + Controls Row -->
+        <!-- 8-Line Multiline Input Dock + Attachment/Image Paste Thumbnail + Controls Row -->
         <div class="input-bar">
+          <div class="attach-chip hidden" id="attachChip">
+            <img id="attachThumb" class="attach-thumb hidden" alt="Attached image preview" />
+            <span id="attachChipName">Attached file</span>
+            <button type="button" class="icon-btn mini-btn" id="btnRemoveAttach" data-tip="removeAttach" aria-label="Remove Attachment">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
           <input type="file" id="filePicker" class="sr-only-input" accept=".txt,.md,.js,.py,.html,.css,.json,.pdf,.png,.jpg,.jpeg,.webp" />
           <textarea
             id="entryMsg"
             class="msg-input msg-textarea"
             rows="8"
-            placeholder="Message TUIN... (Enter to send, Shift+Enter for new line)"
+            placeholder="I am waiting for you, my sweet Simran."
             autocomplete="off"
           ></textarea>
 
@@ -744,6 +743,6 @@
   <script type="module" src="/js/particles.js?v=20261234"></script>
   <script src="/js/lipsync.js?v=20261234"></script>
   <script src="/js/avatar.js?v=20261234"></script>
-  <script src="/js/app.js?v=20261236"></script>
+  <script src="/js/app.js?v=20261238"></script>
 </body>
 </html>

@@ -84,6 +84,9 @@
   const entryMsg = $("entryMsg");
   const btnSend = $("btnSend");
   const btnMood = $("btnMood");
+  const btnTopMenu = $("btnTopMenu");
+  const topMenuWrap = $("topMenuWrap");
+  const topMenuPopover = $("topMenuPopover");
   const btnQuickApps = $("btnQuickApps");
   const btnSettings = $("btnSettings");
   const btnStopSpeaking = $("btnStopSpeaking");
@@ -92,6 +95,7 @@
   const btnVoiceToggle = $("btnVoiceToggle");
   const btnHandsFree = $("btnHandsFree");
   const attachChip = $("attachChip");
+  const attachThumb = $("attachThumb");
   const attachChipName = $("attachChipName");
   const btnRemoveAttach = $("btnRemoveAttach");
 
@@ -147,10 +151,9 @@
   const sysLogsBox = $("sysLogsBox");
 
   const BUTTON_META = {
-    refresh: {
-      name: "Refresh",
-      desc: "Refreshes live status, ping, cloud sync, and active panels cleanly without locking your session.",
-      shortcut: "Shortcut: Ctrl+R or F5",
+    topMenu: {
+      name: "Workspace Menu",
+      desc: "Opens Quick Apps, Settings, and Lock actions in one compact dropdown.",
     },
     mood: {
       name: "Mood Switcher",
@@ -587,26 +590,17 @@
   // -------------------------------------------------------------------------
   // Interactive Hover Pill (i | Button Name) + 200ms Persistence + Popover
   // -------------------------------------------------------------------------
-  function positionFloatingBox(el, anchorRect, preferAbove = true, preferRight = false) {
+  function positionFloatingBox(el, anchorRect, preferAbove = true) {
     el.style.left = "0px";
     el.style.top = "0px";
     const boxRect = el.getBoundingClientRect();
-    let left;
-    let top;
+    let left = anchorRect.left + anchorRect.width / 2 - boxRect.width / 2;
+    left = Math.max(10, Math.min(window.innerWidth - boxRect.width - 10, left));
 
-    if (preferRight) {
-      left = Math.min(window.innerWidth - boxRect.width - 10, anchorRect.right + 10);
-      top = anchorRect.top + anchorRect.height / 2 - boxRect.height / 2;
-      top = Math.max(8, Math.min(window.innerHeight - boxRect.height - 8, top));
-    } else {
-      left = anchorRect.left + anchorRect.width / 2 - boxRect.width / 2;
-      left = Math.max(10, Math.min(window.innerWidth - boxRect.width - 10, left));
-
-      top = preferAbove ? anchorRect.top - boxRect.height - 10 : anchorRect.bottom + 10;
-      if (top < 8) top = anchorRect.bottom + 10;
-      if (top + boxRect.height > window.innerHeight - 8) {
-        top = Math.max(8, anchorRect.top - boxRect.height - 10);
-      }
+    let top = preferAbove ? anchorRect.top - boxRect.height - 10 : anchorRect.bottom + 10;
+    if (top < 8) top = anchorRect.bottom + 10;
+    if (top + boxRect.height > window.innerHeight - 8) {
+      top = Math.max(8, anchorRect.top - boxRect.height - 10);
     }
     el.style.left = `${Math.round(left)}px`;
     el.style.top = `${Math.round(top)}px`;
@@ -622,8 +616,7 @@
     activeHoverTarget = btn;
     hoverPillName.textContent = meta.name;
     hoverPill.classList.remove("hidden");
-    const isLeftToolbarBtn = Boolean(btn.closest?.("#leftActionToolbar"));
-    positionFloatingBox(hoverPill, btn.getBoundingClientRect(), !isLeftToolbarBtn, isLeftToolbarBtn);
+    positionFloatingBox(hoverPill, btn.getBoundingClientRect(), true);
   }
 
   function scheduleHideHoverPill() {
@@ -1341,6 +1334,23 @@
   // -------------------------------------------------------------------------
   // Non-Blocking Text + File Attachment + Drag-and-Drop
   // -------------------------------------------------------------------------
+  function normalizeClipboardImageFile(rawFile) {
+    if (!rawFile) return null;
+    const mime = String(rawFile.type || "image/png").toLowerCase();
+    const mimeExtMap = {
+      "image/png": ".png",
+      "image/jpeg": ".jpg",
+      "image/jpg": ".jpg",
+      "image/webp": ".webp",
+    };
+    const defaultExt = mimeExtMap[mime] || ".png";
+    const rawName = String(rawFile.name || "").trim();
+    const hasValidExt = /\.(png|jpe?g|webp)$/i.test(rawName);
+    const safeName = hasValidExt ? rawName : `pasted-image-${Date.now()}${defaultExt}`;
+    if (hasValidExt && rawFile instanceof File) return rawFile;
+    return new File([rawFile], safeName, { type: mime.startsWith("image/") ? mime : "image/png" });
+  }
+
   function attachFileObject(file) {
     if (!file) return;
     const dotIdx = file.name.lastIndexOf(".");
@@ -1359,6 +1369,15 @@
       const b64 = result.includes(",") ? result.split(",")[1] : "";
       attachedFile = { name: file.name, mime: file.type, dataBase64: b64 };
       attachChipName.textContent = `Attached: ${file.name}`;
+      if (attachThumb) {
+        if (String(file.type || "").toLowerCase().startsWith("image/") && result) {
+          attachThumb.src = result;
+          attachThumb.classList.remove("hidden");
+        } else {
+          attachThumb.src = "";
+          attachThumb.classList.add("hidden");
+        }
+      }
       attachChip.classList.remove("hidden");
       entryMsg.focus();
     };
@@ -1371,6 +1390,10 @@
   function clearAttachment() {
     attachedFile = null;
     filePicker.value = "";
+    if (attachThumb) {
+      attachThumb.src = "";
+      attachThumb.classList.add("hidden");
+    }
     attachChip.classList.add("hidden");
   }
 
@@ -1485,7 +1508,70 @@
       sendPrompt();
     }
   });
+  entryMsg.addEventListener("paste", (e) => {
+    const cd = e.clipboardData;
+    if (!cd) return;
+
+    let pastedImage = null;
+    if (cd.items && cd.items.length > 0) {
+      for (const item of cd.items) {
+        if (item.kind === "file" && /^image\//i.test(String(item.type || ""))) {
+          pastedImage = item.getAsFile?.() || null;
+          if (pastedImage) break;
+        }
+      }
+    }
+    if (!pastedImage && cd.files && cd.files.length > 0) {
+      for (const f of cd.files) {
+        if (/^image\//i.test(String(f.type || ""))) {
+          pastedImage = f;
+          break;
+        }
+      }
+    }
+
+    if (pastedImage) {
+      e.preventDefault();
+      const normalized = normalizeClipboardImageFile(pastedImage);
+      if (normalized) attachFileObject(normalized);
+    }
+  });
   btnStopSpeaking.addEventListener("click", pauseOrResumeSpeaking);
+
+  // Top-Right Three-Dot Dropdown Menu (Quick Apps, Settings, Lock)
+  function closeTopMenu() {
+    if (topMenuPopover) topMenuPopover.classList.add("hidden");
+    if (btnTopMenu) btnTopMenu.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleTopMenu(forceOpen = null) {
+    if (!topMenuPopover || !btnTopMenu) return;
+    const isCurrentlyHidden = topMenuPopover.classList.contains("hidden");
+    const nextOpen = forceOpen !== null ? Boolean(forceOpen) : isCurrentlyHidden;
+    topMenuPopover.classList.toggle("hidden", !nextOpen);
+    btnTopMenu.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+  }
+
+  if (btnTopMenu) {
+    btnTopMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleTopMenu();
+    });
+  }
+  if (topMenuPopover) {
+    topMenuPopover.addEventListener("click", (e) => {
+      if (e.target.closest?.("button")) {
+        closeTopMenu();
+      }
+    });
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (topMenuPopover && !topMenuPopover.classList.contains("hidden")) {
+      if (!topMenuWrap?.contains(e.target)) {
+        closeTopMenu();
+      }
+    }
+  });
 
   // -------------------------------------------------------------------------
   // Header Controls & 4-Second Visible Mood Morph Choreography
@@ -3359,10 +3445,7 @@
   // -------------------------------------------------------------------------
   document.addEventListener("keydown", (e) => {
     if (!isSessionUnlocked) return;
-    if ((e.ctrlKey && e.key.toLowerCase() === "r") || e.key === "F5") {
-      e.preventDefault();
-      triggerAppRefresh();
-    } else if (e.ctrlKey && e.key.toLowerCase() === "m") {
+    if (e.ctrlKey && e.key.toLowerCase() === "m") {
       e.preventDefault();
       toggleHandsFree();
     } else if (e.ctrlKey && e.key.toLowerCase() === "u") {
@@ -3371,6 +3454,7 @@
       filePicker.value = "";
       filePicker.click();
     } else if (e.key === "Escape") {
+      closeTopMenu();
       closeTooltips();
       closeFaceEnrollModal();
       closeModal("quickAppsModal");
@@ -3380,11 +3464,10 @@
   });
 
   // -------------------------------------------------------------------------
-  // Background Status, Live Ping Polling (1.5s) & Top-Left App Refresh
+  // Background Status & Live Ping Polling (1.5s)
   // -------------------------------------------------------------------------
   const AUTO_REFRESH_MS = 1500;
   let isPollingStatus = false;
-  let isManualRefreshing = false;
 
   async function pollStatus({ force = false } = {}) {
     if (!isSessionUnlocked) return;
@@ -3432,56 +3515,6 @@
     }
   }
 
-  async function triggerAppRefresh() {
-    const refreshBtn = $("btnRefresh");
-    if (!isSessionUnlocked || isManualRefreshing) return;
-    isManualRefreshing = true;
-    if (refreshBtn) {
-      refreshBtn.classList.add("is-refreshing");
-      refreshBtn.setAttribute("aria-busy", "true");
-    }
-    const prevLabel = avatarStateLabel?.textContent || "Online";
-    setTuinStatus("Refreshing...");
-    const started = Date.now();
-    try {
-      const tasks = [
-        pollStatus({ force: true }),
-        authFetch("/api/auth/status")
-          .then((r) => r.json())
-          .then((st) => {
-            if (st && st.configured !== undefined) latestAuthStatus = st;
-          })
-          .catch(() => {}),
-      ];
-      if (settingsModal && !settingsModal.classList.contains("hidden")) {
-        if (tabBodyMemories && !tabBodyMemories.classList.contains("hidden") && memorySessionToken) {
-          tasks.push(refreshMemoriesTab());
-        } else if (tabBodySecurity && !tabBodySecurity.classList.contains("hidden")) {
-          tasks.push(refreshSecurityTab());
-        }
-      }
-      await Promise.allSettled(tasks);
-      const elapsed = Date.now() - started;
-      if (elapsed < 450) {
-        await new Promise((r) => setTimeout(r, 450 - elapsed));
-      }
-    } finally {
-      isManualRefreshing = false;
-      if (refreshBtn) {
-        refreshBtn.classList.remove("is-refreshing");
-        refreshBtn.removeAttribute("aria-busy");
-      }
-      setTuinStatus(
-        prevLabel === "Refreshing..."
-          ? (handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online")
-          : prevLabel
-      );
-    }
-  }
-
-  if ($("btnRefresh")) {
-    $("btnRefresh").addEventListener("click", triggerAppRefresh);
-  }
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && isSessionUnlocked) {
       pollStatus();
@@ -3711,6 +3744,9 @@
     getAmbientGeometry() {
       updateAmbientExclusionZones();
       return lastAmbientGeometry;
+    },
+    getAttachedFile() {
+      return attachedFile;
     },
     pushThinking,
     playVoiceReply,

@@ -255,11 +255,11 @@ html, body {
 
 .app-shell {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) clamp(300px, 26vw, 380px);
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 380px);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
-    "toolbar header right"
-    "toolbar center right";
+    "header right"
+    "center right";
   width: 100vw;
   height: 100vh;
   padding: 12px;
@@ -268,17 +268,18 @@ html, body {
   box-sizing: border-box;
 }
 
-/* Center Top Header: Brand + Right-Aligned Horizontal Status Bar */
+/* Center Top Header: Brand + Right-Aligned Horizontal Controls Bar (Mood -> Ping -> Voice -> Synced -> Battery -> Three-Dot Menu) */
 .top-header {
   grid-area: header;
   position: relative;
-  z-index: 10;
+  z-index: 30;
   background: var(--bg-panel);
   border: 1px solid var(--border-primary);
   border-radius: 16px;
   padding: 6px 14px;
   box-shadow: 0 6px 20px var(--accent-soft);
   min-width: 0;
+  overflow: visible;
 }
 
 .header-top-row {
@@ -291,13 +292,60 @@ html, body {
 
 .brand-group { display: flex; align-items: center; gap: 9px; }
 
-.refresh-btn.is-refreshing svg {
-  animation: spinRefresh 650ms linear infinite;
+.top-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
 }
 
-@keyframes spinRefresh {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+.top-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  min-width: 176px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-primary);
+  border-radius: 16px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22), 0 0 18px var(--accent-soft);
+  animation: pillFadeIn 0.14s ease-out;
+}
+
+.top-menu-item {
+  appearance: none;
+  width: 100%;
+  border: none;
+  border-radius: calc(var(--btn-radius, 12px) * 1.35);
+  background: transparent;
+  color: var(--text-main);
+  font-family: var(--font-bubble);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.top-menu-item svg {
+  width: 17px;
+  height: 17px;
+  color: var(--text-accent);
+  flex-shrink: 0;
+}
+
+.top-menu-item:hover,
+.top-menu-item:focus-visible {
+  background: var(--glass-hover);
+  color: var(--text-accent);
+  outline: none;
 }
 
 .status-dot {
@@ -450,23 +498,7 @@ html[data-mood="partner"] .ping-bad { color: #FCA5A5; border-color: var(--border
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
-/* Clean Non-Overlapping CSS Grid Columns (Upper-Left Toolbar | Center Stage + Transcript | Right Chat + Input) */
-.left-action-toolbar {
-  grid-area: toolbar;
-  align-self: start;
-  justify-self: center;
-  position: relative;
-  z-index: 25;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 8px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-primary);
-  border-radius: 20px;
-  box-shadow: 0 10px 28px var(--accent-soft);
-}
+/* Clean Non-Overlapping CSS Grid Columns (Full-Left Expanded Stage + Transcript | Right Chat + Input) */
 
 .left-panel,
 .right-panel {
@@ -955,18 +987,35 @@ html[data-mood="study"] .tuin-heart-loader { display: none; }
 html[data-mood="partner"] .tuin-book-loader { display: none; }
 html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
 
-/* Attachment Chip */
+/* Attachment Chip & Pasted Image Thumbnail Preview */
 .attach-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   align-self: flex-start;
-  background: var(--bg-tint);
+  background: var(--bg-card);
   border: 1px solid var(--border-primary);
   border-radius: 12px;
-  padding: 4px 8px 4px 12px;
-  font-size: 13px;
+  padding: 4px 8px 4px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--text-main);
+  max-width: 100%;
+}
+
+.attach-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attach-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px var(--accent-soft);
 }
 
 /* Live Voice Dock */
@@ -1341,12 +1390,6 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
     gap: 8px;
   }
   .top-header { padding: 6px 14px; }
-  .left-action-toolbar {
-    align-self: stretch;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-  }
   .caption-card { flex-direction: column; }
   .dual-viz-bar { min-width: 0; max-width: none; }
   .left-panel { min-height: 360px; }
