@@ -3,9 +3,36 @@ const { execFile } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { promisify } = require("util");
 
-const execFileAsync = promisify(execFile);
+const _activeChildProcs = new Set();
+let _isSpeakingNow = false;
+
+function execFileTracked(cmd, args, opts = {}) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(cmd, args, { windowsHide: true, ...opts }, (err, stdout, stderr) => {
+      _activeChildProcs.delete(child);
+      if (err) {
+        err.stdout = stdout;
+        err.stderr = stderr;
+        return reject(err);
+      }
+      resolve({ stdout: String(stdout || ""), stderr: String(stderr || "") });
+    });
+    _activeChildProcs.add(child);
+  });
+}
+
+function stopTerminalAudioAndMic() {
+  _isSpeakingNow = false;
+  for (const child of Array.from(_activeChildProcs)) {
+    try { child.kill(); } catch {}
+    _activeChildProcs.delete(child);
+  }
+}
+
+function isSpeakingNow() {
+  return _isSpeakingNow;
+}
 
 const FALLBACK_VOICE_ENGINE = "Windows SAPI / Browser Speech Fallback";
 const SARVAM_VOICE_ENGINE = "Sarvam AI Cloned Voice";
@@ -294,39 +321,48 @@ async function speakToSpeakers(text) {
   const clean = cleanTextForSpeech(text);
   if (!clean || _isMuted) return;
 
-  const tts = await synthesizeSpeech(clean);
-  if (tts.buffer) {
-    const extension = tts.mime === "audio/wav" ? "wav" : "mp3";
-    const tmpFile = path.join(os.tmpdir(), `tuin_term_${Date.now()}.${extension}`);
-    fs.writeFileSync(tmpFile, tts.buffer);
-    const escaped = tmpFile.replace(/'/g, "''");
-    const psScript = [
-      "Add-Type -AssemblyName PresentationCore",
-      "$p = New-Object System.Windows.Media.MediaPlayer",
-      `$p.Open([Uri]'${escaped}')`,
-      "$t = 0; while (-not $p.NaturalDuration.HasTimeSpan -and $t -lt 60) { Start-Sleep -Milliseconds 50; $t++ }",
-      "$p.Play()",
-      "$dur = if ($p.NaturalDuration.HasTimeSpan) { [int][Math]::Ceiling($p.NaturalDuration.TimeSpan.TotalMilliseconds) } else { 4000 }",
-      "Start-Sleep -Milliseconds ($dur + 180)",
-      "$p.Close()",
-    ].join("; ");
-    try {
-      await execFileAsync("powershell", ["-NoProfile", "-Command", psScript], { timeout: 60000 });
-    } catch {}
-    try {
-      fs.unlinkSync(tmpFile);
-    } catch {}
-    return;
-  }
+  _isSpeakingNow = true;
+  try {
+    const tts = await synthesizeSpeech(clean);
+    if (tts.buffer) {
+      const extension = tts.mime === "audio/wav" ? "wav" : "mp3";
+      const tmpFile = path.join(os.tmpdir(), `tuin_term_${Date.now()}.${extension}`);
+      fs.writeFileSync(tmpFile, tts.buffer);
+      const escaped = tmpFile.replace(/'/g, "''");
+      const psScript = [
+        "Add-Type -AssemblyName PresentationCore",
+        "$p = New-Object System.Windows.Media.MediaPlayer",
+        `$p.Open([Uri]'${escaped}')`,
+        "$t = 0; while (-not $p.NaturalDuration.HasTimeSpan -and $t -lt 60) { Start-Sleep -Milliseconds 50; $t++ }",
+        "$p.Play()",
+        "$dur = if ($p.NaturalDuration.HasTimeSpan) { [int][Math]::Ceiling($p.NaturalDuration.TimeSpan.TotalMilliseconds) } else { 4000 }",
+        "Start-Sleep -Milliseconds ($dur + 180)",
+        "$p.Close()",
+      ].join("; ");
+      try {
+        await execFileTracked("powershell", ["-NoProfile", "-Command", psScript], { timeout: 60000 });
+      } catch {}
+      try {
+        fs.unlinkSync(tmpFile);
+      } catch {}
+      return;
+    }
 
-  // Offline SAPI fallback
-  const safeText = clean.replace(/'/g, "''");
-  const sapiScript = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak('${safeText}')`;
-  await execFileAsync("powershell", ["-NoProfile", "-Command", sapiScript], { timeout: 30000 }).catch(() => {});
+    // Offline SAPI fallback
+    const safeText = clean.replace(/'/g, "''");
+    const sapiScript = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Speak('${safeText}')`;
+    await execFileTracked("powershell", ["-NoProfile", "-Command", sapiScript], { timeout: 30000 }).catch(() => {});
+  } finally {
+    _isSpeakingNow = false;
+  }
 }
 
-async function listenTerminalMic(timeoutSec = 10) {
+async function listenTerminalMicDetailed(timeoutSec = 10) {
+  if (_isSpeakingNow) {
+    return { ok: true, text: "", suppressedEcho: true, error: null };
+  }
   const psScript = [
+    "$ErrorActionPreference = 'Stop'",
     "Add-Type -AssemblyName System.Speech",
     "$r = New-Object System.Speech.Recognition.SpeechRecognitionEngine",
     "$r.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))",
@@ -336,21 +372,30 @@ async function listenTerminalMic(timeoutSec = 10) {
     "$r.Dispose()",
   ].join("; ");
   try {
-    const { stdout } = await execFileAsync("powershell", ["-NoProfile", "-Command", psScript], {
+    const { stdout } = await execFileTracked("powershell", ["-NoProfile", "-Command", psScript], {
       timeout: (timeoutSec + 5) * 1000,
     });
-    return stdout.trim();
-  } catch {
-    return "";
+    return { ok: true, text: stdout.trim(), suppressedEcho: false, error: null };
+  } catch (err) {
+    const rawMsg = String(err?.stderr || err?.message || "Speech recognizer unavailable").trim();
+    return { ok: false, text: "", suppressedEcho: false, error: rawMsg.split(/\r?\n/)[0] };
   }
+}
+
+async function listenTerminalMic(timeoutSec = 10) {
+  const res = await listenTerminalMicDetailed(timeoutSec);
+  return res.text || "";
 }
 
 module.exports = {
   getActiveVoiceEngine,
   setMuted,
   isMuted,
+  isSpeakingNow,
+  stopTerminalAudioAndMic,
   cleanTextForSpeech,
   synthesizeSpeech,
   speakToSpeakers,
   listenTerminalMic,
+  listenTerminalMicDetailed,
 };

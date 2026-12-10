@@ -30,83 +30,165 @@ function launchTuiWindow(url) {
 }
 
 function getCliBrandLabel() {
-  const supportsEmoji =
-    process.env.TUIN_ASCII_FALLBACK !== "1" &&
-    Boolean(process.env.WT_SESSION || process.env.TERM_PROGRAM || process.platform === "win32");
-  return supportsEmoji ? "😭TUIN💔 [TUIN]" : "[TUIN]";
+  return "TUIN";
 }
 
 function printBanner() {
   console.log("================================================================");
   console.log(`   ${getCliBrandLabel()}  - AI Life Partner (Terminal Hub)`);
   console.log("================================================================");
-  console.log("  1 — Text + Voice Chat (Terminal)");
-  console.log("  2 — Hands-Free Voice Partner Mode (Terminal)");
-  console.log("  3 — Silent Text-Only Chat (Terminal)");
-  console.log("  4 — Launch Tuin Pink Visual TUI (3D Heart + Avatar + Full UI)");
-  console.log("  5 — Exit");
-  console.log("  face setup     — Enroll or remove offline Face ID");
-  console.log("  recovery setup — Set Security Question or regenerate Recovery Code");
+  console.log("  1 - Text + Voice Chat (Terminal)");
+  console.log("  2 - Hands-Free Voice Partner Mode (Terminal)");
+  console.log("  3 - Silent Text-Only Chat (Terminal)");
+  console.log("  4 - Launch Tuin Pink Visual TUI (3D Heart + Avatar + Full UI)");
+  console.log("  5 - Exit");
+  console.log("  face setup     - Enroll or remove offline Face ID");
+  console.log("  recovery setup - Set OTP Contacts, Security Question, or Recovery Code");
   console.log("================================================================");
 }
 
-async function runTextChatMode(rl, silent = false) {
-  voice.setMuted(silent);
-  const greeting = "Sunona Simran, meri jaan! I am right here with you. How are you feeling right now?";
-  console.log(`\nTuin ❤️: ${greeting}`);
-  if (!silent) await voice.speakToSpeakers(greeting);
+async function handleInChatCommand(rawInput, {
+  promptFn = promptInput,
+  activeBrain = brain,
+  activeAuth = auth,
+} = {}) {
+  const cmd = String(rawInput || "").trim().toLowerCase();
+  if (["/exit", "exit", "quit", "back", "/back", "menu", "/menu", "stop listening", "bye tuin"].includes(cmd)) {
+    console.log("Tuin: Returning to main menu, meri jaan!\n");
+    return { handled: true, leaveMode: true };
+  }
+  if (cmd === "mood study" || cmd === "/study") {
+    activeBrain.setMood("study");
+    console.log("Tuin: Switched to Study Buddy mode, jaan!");
+    return { handled: true, leaveMode: false };
+  }
+  if (cmd === "mood partner" || cmd === "/partner") {
+    activeBrain.setMood("partner");
+    console.log("Tuin: Switched to Caring Partner mode, meri jaan!");
+    return { handled: true, leaveMode: false };
+  }
+  if (["change pass", "/change pass", "change password"].includes(cmd)) {
+    await runChangePasswordFlow(promptFn, activeAuth);
+    return { handled: true, leaveMode: false };
+  }
+  if (cmd === "clear" || cmd === "/clear") {
+    if (process.stdout.isTTY && typeof console.clear === "function") {
+      console.clear();
+    }
+    activeBrain.resetHistory();
+    console.log("[Cleared current mode chat history]");
+    return { handled: true, leaveMode: false };
+  }
+  return { handled: false, leaveMode: false };
+}
 
-  const askLine = (prompt) => new Promise((resolve) => rl.question(prompt, resolve));
+async function runTextChatMode(silent = false, deps = {}) {
+  const activeVoice = deps.voice || voice;
+  const activeBrain = deps.brain || brain;
+  const activeAuth = deps.auth || auth;
+  const promptFn = deps.promptFn || promptInput;
+
+  activeVoice.setMuted(silent);
+  const greeting = "Sunona Simran, meri jaan! I am right here with you. How are you feeling right now?";
+  console.log(`\nTuin: ${greeting}`);
+  if (!silent) {
+    await activeVoice.speakToSpeakers(greeting);
+  }
 
   while (true) {
-    const input = (await askLine("\nSimran: ")).trim();
-    if (!input) continue;
-    if (["/exit", "exit", "quit", "back"].includes(input.toLowerCase())) {
-      console.log("Tuin ❤️: Talk soon, meri jaan!");
-      break;
-    }
-    if (input.toLowerCase() === "/study") {
-      brain.setMood("study");
-      console.log("Tuin ❤️: Switched to Study Buddy mode, jaan!");
+    const input = (await promptFn("\nSimran: ", { mask: false })).trim();
+    if (!input) {
+      if (pipedEndReached && pipedLineBuffer.length === 0) break;
       continue;
     }
-    if (input.toLowerCase() === "/partner") {
-      brain.setMood("partner");
-      console.log("Tuin ❤️: Switched to Loving Partner mode, meri jaan!");
-      continue;
+    const cmdRes = await handleInChatCommand(input, {
+      promptFn,
+      activeBrain,
+      activeAuth,
+    });
+    if (cmdRes.leaveMode) break;
+    if (cmdRes.handled) continue;
+
+    process.stdout.write("Tuin is thinking...");
+    const reply = await activeBrain.ask(input);
+    if (process.stdout.isTTY) {
+      readline.clearLine(process.stdout, 0);
+      readline.cursorTo(process.stdout, 0);
+    } else {
+      process.stdout.write("\n");
     }
-    process.stdout.write("Tuin ❤️ is thinking...");
-    const reply = await brain.ask(input);
-    readline.clearLine(process.stdout, 0);
-    readline.cursorTo(process.stdout, 0);
-    console.log(`Tuin ❤️: ${reply}`);
+    console.log(`Tuin: ${reply}`);
     if (!silent) {
-      await voice.speakToSpeakers(reply);
+      await activeVoice.speakToSpeakers(reply);
     }
   }
 }
 
-async function runHandsFreeMode() {
-  voice.setMuted(false);
-  const intro = "Hands-free voice mode active, meri jaan! Say Hey Tuin or speak directly to me.";
-  console.log(`\nTuin ❤️: ${intro}`);
-  await voice.speakToSpeakers(intro);
+async function runHandsFreeMode(deps = {}) {
+  const activeVoice = deps.voice || voice;
+  const activeBrain = deps.brain || brain;
+  const activeAuth = deps.auth || auth;
+  const promptFn = deps.promptFn || promptInput;
+  const listenMicFn =
+    deps.listenMic ||
+    ((sec) =>
+      typeof activeVoice.listenTerminalMicDetailed === "function"
+        ? activeVoice.listenTerminalMicDetailed(sec)
+        : Promise.resolve({ ok: true, text: "", error: null }));
 
+  activeBrain.setMood("partner");
+  activeVoice.setMuted(false);
+  const intro = "Hands-free voice partner mode active, meri jaan! Speak to me anytime or say stop listening.";
+  console.log(`\nTuin: ${intro}`);
+  await activeVoice.speakToSpeakers(intro);
+
+  let showedMicNote = false;
   while (true) {
-    console.log("\n[Listening on microphone... say 'exit' to quit]");
-    const spoken = await voice.listenTerminalMic(12);
+    // Self-echo suppression: wait until speaker output settles before capturing mic
+    while (typeof activeVoice.isSpeakingNow === "function" && activeVoice.isSpeakingNow()) {
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    if (process.env.TUIN_CLI_FAST_TEST !== "1") {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+
+    console.log("\n[Listening on microphone... say 'stop listening' or 'menu' to return]");
+    const micRes = await listenMicFn(12);
+    let spoken = String(micRes?.text || "").trim();
+
+    if (!micRes?.ok && micRes?.error) {
+      if (!showedMicNote) {
+        console.log(`[Mic note] ${micRes.error}. You can type below or press Enter to retry microphone.`);
+        showedMicNote = true;
+      }
+      const typed = (await promptFn("Simran (Voice/Text fallback, 'menu' to return): ", { mask: false })).trim();
+      if (!typed) {
+        if (pipedEndReached && pipedLineBuffer.length === 0) break;
+        continue;
+      }
+      spoken = typed;
+    }
+
     if (!spoken) continue;
-    console.log(`Simran (Mic): ${spoken}`);
-    if (["exit", "quit", "stop listening", "bye tuin"].includes(spoken.toLowerCase())) {
-      const bye = "Take care, meri jaan! I am always right here whenever you call me.";
-      console.log(`Tuin ❤️: ${bye}`);
-      await voice.speakToSpeakers(bye);
+    console.log(`Simran (Voice): ${spoken}`);
+
+    const cmdRes = await handleInChatCommand(spoken, {
+      promptFn,
+      activeBrain,
+      activeAuth,
+    });
+    if (cmdRes.leaveMode) {
+      const bye = "Take care, meri jaan! Returning to the main menu.";
+      console.log(`Tuin: ${bye}`);
+      await activeVoice.speakToSpeakers(bye);
       break;
     }
+    if (cmdRes.handled) continue;
+
     const cleaned = spoken.replace(/^(hey|hi|ok|okay)\s+tuin[\s,]*/i, "").trim() || spoken;
-    const reply = await brain.ask(cleaned);
-    console.log(`Tuin ❤️: ${reply}`);
-    await voice.speakToSpeakers(reply);
+    const reply = await activeBrain.ask(cleaned);
+    console.log(`Tuin: ${reply}`);
+    await activeVoice.speakToSpeakers(reply);
   }
 }
 
@@ -114,24 +196,63 @@ const pipedLineBuffer = [];
 let pipedLineWaiters = [];
 let pipedRemainder = "";
 let pipedReaderAttached = false;
+let pipedEndReached = false;
+
+function onPipedStdinData(chunk) {
+  pipedRemainder += chunk;
+  const lines = pipedRemainder.split(/\r?\n/);
+  pipedRemainder = lines.pop() ?? "";
+  for (const line of lines) {
+    if (pipedLineWaiters.length > 0) {
+      const resolve = pipedLineWaiters.shift();
+      resolve(line);
+    } else {
+      pipedLineBuffer.push(line);
+    }
+  }
+}
+
+function onPipedStdinEnd() {
+  pipedEndReached = true;
+  if (pipedRemainder) {
+    pipedLineBuffer.push(pipedRemainder);
+    pipedRemainder = "";
+  }
+  while (pipedLineWaiters.length > 0) {
+    const resolve = pipedLineWaiters.shift();
+    resolve(pipedLineBuffer.length > 0 ? pipedLineBuffer.shift() : "");
+  }
+}
 
 function attachPipedLineReader() {
   if (pipedReaderAttached) return;
   pipedReaderAttached = true;
   process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (chunk) => {
-    pipedRemainder += chunk;
-    const lines = pipedRemainder.split(/\r?\n/);
-    pipedRemainder = lines.pop() ?? "";
-    for (const line of lines) {
-      if (pipedLineWaiters.length > 0) {
-        const resolve = pipedLineWaiters.shift();
-        resolve(line);
-      } else {
-        pipedLineBuffer.push(line);
-      }
+  process.stdin.on("data", onPipedStdinData);
+  process.stdin.on("end", onPipedStdinEnd);
+  process.stdin.resume();
+}
+
+function closeCliHandles() {
+  pipedLineWaiters = [];
+  if (pipedReaderAttached) {
+    process.stdin.removeListener("data", onPipedStdinData);
+    process.stdin.removeListener("end", onPipedStdinEnd);
+    pipedReaderAttached = false;
+  }
+  try {
+    process.stdin.pause();
+  } catch {}
+}
+
+async function gracefulExit(code = 0, exitFn = process.exit) {
+  try {
+    if (typeof voice.stopTerminalAudioAndMic === "function") {
+      voice.stopTerminalAudioAndMic();
     }
-  });
+  } catch {}
+  closeCliHandles();
+  exitFn(code);
 }
 
 function promptInput(promptText, { mask = false } = {}) {
@@ -238,16 +359,16 @@ async function runFirstTimeSetup() {
   }
 }
 
-async function runChangePasswordFlow() {
+async function runChangePasswordFlow(promptFn = promptInput, activeAuth = auth) {
   console.log("\n--- Change Tuin Password ---");
-  const oldPwd = await promptInput("Current Password: ", { mask: true });
-  const newPwd = await promptInput("New Password (>= 8 chars): ", { mask: true });
-  const confirm = await promptInput("Confirm New Password: ", { mask: true });
+  const oldPwd = await promptFn("Current Password: ", { mask: true });
+  const newPwd = await promptFn("New Password (>= 8 chars): ", { mask: true });
+  const confirm = await promptFn("Confirm New Password: ", { mask: true });
   if (newPwd !== confirm) {
     console.log("[!] New passwords did not match.\n");
     return false;
   }
-  const res = auth.changePassword(oldPwd, newPwd);
+  const res = activeAuth.changePassword(oldPwd, newPwd);
   if (!res.ok) {
     console.log(`[!] ${res.error}\n`);
     return false;
@@ -256,50 +377,73 @@ async function runChangePasswordFlow() {
   return true;
 }
 
-async function runRecoveryWaysSetup() {
-  const status = auth.getAuthStatus();
-  console.log("\n--- Password Recovery Ways (Security Question & Recovery Code) ---");
-  console.log(
-    `Security Question: ${status.hasSecurityQuestion ? `"${status.securityQuestion}" (Active)` : "Not configured yet"}`
-  );
-  console.log("Recovery Code    : Active (8-character scrypt-hashed code)");
-  console.log("  1 — Set / Update Security Question & Answer");
-  console.log("  2 — Regenerate 8-Character Recovery Code");
-  console.log("  3 — Back");
-
-  const choice = (await promptInput("Select [1-3]: ", { mask: false })).trim();
-  if (choice !== "1" && choice !== "2") {
-    console.log("");
-    return false;
-  }
-
-  const pwd = await promptInput("Confirm Current Password: ", { mask: true });
-  const check = auth.verifyPassword(pwd);
+async function runRecoveryWaysSetup(promptFn = promptInput, activeAuth = auth) {
+  console.log("\n--- Password Recovery Setup (OTP Contacts, Security Question & Recovery Code) ---");
+  const pwd = await promptFn("Confirm Current Password: ", { mask: true });
+  const check = activeAuth.verifyPassword(pwd);
   if (!check.ok) {
     console.log(`[!] ${check.error}\n`);
     return false;
   }
 
-  if (choice === "1") {
-    const q = (await promptInput("Security Question: ", { mask: false })).trim();
-    const a = await promptInput("Security Answer (min 2 chars): ", { mask: true });
-    const res = auth.updateSecurityQuestion(pwd, q, a);
-    if (!res.ok) {
-      console.log(`[!] ${res.error}\n`);
-      return false;
+  while (true) {
+    const status = activeAuth.getAuthStatus();
+    const contacts = activeAuth.getRecoveryContacts();
+    console.log(`\nRecovery Email   : ${status.hasRecoveryEmail ? contacts.maskedEmail : "Not set"}`);
+    console.log(`Recovery Phone   : ${status.hasRecoveryPhone ? contacts.maskedPhone : "Not set"}`);
+    console.log(
+      `Security Question: ${status.hasSecurityQuestion ? `"${status.securityQuestion}" (Active)` : "Not configured yet"}`
+    );
+    console.log("Recovery Code    : Active (8-character scrypt-hashed code)");
+    console.log("  1 - Set / Update 6-Digit OTP Recovery Contact (Email & Phone)");
+    console.log("  2 - Set / Update Security Question & Salt-Hashed Answer");
+    console.log("  3 - Regenerate 8-Character Backup Recovery Code");
+    console.log("  4 - Back");
+
+    const choice = (await promptFn("Select [1-4]: ", { mask: false })).trim();
+    if (choice === "1") {
+      const emailIn = (await promptFn("Recovery Email (Enter to keep current): ", { mask: false })).trim();
+      const phoneIn = (await promptFn("Recovery Phone (+91... / 7-15 digits, Enter to keep current): ", { mask: false })).trim();
+      const payload = {};
+      if (emailIn) payload.email = emailIn;
+      if (phoneIn) payload.phone = phoneIn;
+      const res = activeAuth.updateRecoveryContacts(pwd, payload);
+      if (!res.ok) {
+        console.log(`[!] ${res.error}`);
+      } else {
+        console.log(
+          `[SUCCESS] Recovery contacts saved! Email: ${res.contacts.maskedEmail || "None"} | Phone: ${res.contacts.maskedPhone || "None"}`
+        );
+      }
+      continue;
     }
-    console.log(`[SUCCESS] Security Question saved: "${res.securityQuestion}"\n`);
+
+    if (choice === "2") {
+      const q = (await promptFn("Security Question: ", { mask: false })).trim();
+      const a = await promptFn("Security Answer (min 2 chars): ", { mask: true });
+      const res = activeAuth.updateSecurityQuestion(pwd, q, a);
+      if (!res.ok) {
+        console.log(`[!] ${res.error}`);
+      } else {
+        console.log(`[SUCCESS] Security Question saved: "${res.securityQuestion}"`);
+      }
+      continue;
+    }
+
+    if (choice === "3") {
+      const regen = activeAuth.regenerateRecoveryCode(pwd);
+      if (!regen.ok) {
+        console.log(`[!] ${regen.error}`);
+      } else {
+        console.log(`\n[SUCCESS] NEW ONE-TIME 8-CHAR RECOVERY CODE: ${regen.recoveryCode}`);
+        console.log("Please save this new code safely!");
+      }
+      continue;
+    }
+
+    console.log("");
     return true;
   }
-
-  const regen = auth.regenerateRecoveryCode(pwd);
-  if (!regen.ok) {
-    console.log(`[!] ${regen.error}\n`);
-    return false;
-  }
-  console.log(`\n[SUCCESS] NEW ONE-TIME 8-CHAR RECOVERY CODE: ${regen.recoveryCode}`);
-  console.log("Please save this new code safely!\n");
-  return true;
 }
 
 async function runForgotPasswordFlow() {
@@ -645,43 +789,58 @@ function promptInputWithAbort(promptText, { mask = false } = {}) {
   return { promise, cancel: cancelFn };
 }
 
-async function runCliFaceSetup() {
+async function runCliFaceSetup(deps = {}) {
+  const promptFn = deps.promptFn || promptInput;
+  const activeAuth = deps.auth || auth;
+  const captureFaceFn =
+    deps.captureFace ||
+    (({ mode = "enroll", timeoutMs = 25000 } = {}) => runCliFaceScanBridge({ mode, timeoutMs }).promise);
+
   console.log("\n--- Tuin Offline Face ID Setup ---");
-  console.log(`Status: ${auth.isFaceEnrolled() ? "Enrolled (Active)" : "Not enrolled"}`);
-  console.log("  1 — Enroll / Update Face ID using webcam (captures 3 crisp frames)");
-  console.log("  2 — Remove Face ID");
-  console.log("  3 — Back");
+  console.log(`Auth Store: ${activeAuth.getAuthFilePath()}`);
+  console.log(`Status    : ${activeAuth.isFaceEnrolled() ? "Enrolled (Active)" : "Not enrolled"}`);
+  console.log("  1 - Enroll / Update Face ID using webcam (captures 3 crisp frames)");
+  console.log("  2 - Remove Face ID");
+  console.log("  3 - Back");
 
-  const choice = (await promptInput("Select [1-3]: ", { mask: false })).trim();
-  if (choice === "2") {
-    const res = auth.removeFaceDescriptor();
-    console.log(res.ok ? "[SUCCESS] Face ID disabled and deleted from auth.json.\n" : `[!] ${res.error}\n`);
-    return;
-  }
-  if (choice !== "1") {
+  const choice = (await promptFn("Select [1-3]: ", { mask: false })).trim();
+  if (choice !== "1" && choice !== "2") {
     console.log("");
-    return;
+    return false;
   }
 
-  const currentPassword = await promptInput("Confirm Current Password: ", { mask: true });
-  const pwdCheck = auth.verifyPassword(currentPassword);
+  const currentPassword = await promptFn("Confirm Current Password: ", { mask: true });
+  const pwdCheck = activeAuth.verifyPassword(currentPassword);
   if (!pwdCheck.ok) {
     console.log(`[!] ${pwdCheck.error}\n`);
-    return;
+    return false;
+  }
+
+  if (choice === "2") {
+    const res = activeAuth.removeFaceDescriptor();
+    console.log(res.ok ? "[SUCCESS] Face ID disabled and deleted from auth.json.\n" : `[!] ${res.error}\n`);
+    return Boolean(res.ok);
   }
 
   console.log("[Face ID] Look into your laptop camera to enroll Simran (up to 25s)...");
-  const bridge = runCliFaceScanBridge({ mode: "enroll", timeoutMs: 25000 });
-  const scanRes = await bridge.promise;
-  if (!scanRes.ok || !scanRes.descriptor) {
-    console.log(`[!] Could not enroll Face ID: ${scanRes.error || "No face detected"}\n`);
-    return;
-  }
-  const enrollRes = auth.enrollFaceDescriptor(currentPassword, scanRes.descriptor);
-  if (enrollRes.ok) {
-    console.log("[SUCCESS] Simran's Face ID enrolled locally into %LOCALAPPDATA%\\TuinAI\\auth.json!\n");
-  } else {
+  try {
+    const scanRes = await captureFaceFn({ mode: "enroll", timeoutMs: 25000 });
+    if (!scanRes || !scanRes.ok || !scanRes.descriptor) {
+      console.log(
+        `[!] Could not capture webcam Face ID: ${scanRes?.error || "No face detected"}. Ensure your camera is connected and allowed in Windows Privacy settings.\n`
+      );
+      return false;
+    }
+    const enrollRes = activeAuth.enrollFaceDescriptor(currentPassword, scanRes.descriptor);
+    if (enrollRes.ok) {
+      console.log("[SUCCESS] Simran's Face ID enrolled locally into %LOCALAPPDATA%\\TuinAI\\auth.json!\n");
+      return true;
+    }
     console.log(`[!] ${enrollRes.error}\n`);
+    return false;
+  } catch (err) {
+    console.log(`[!] Camera hardware capture failed safely: ${err.message}\n`);
+    return false;
   }
 }
 
@@ -769,8 +928,19 @@ async function ensureCliAuthenticated() {
   }
 }
 
-async function main() {
-  await ensureCliAuthenticated();
+async function runCliSession(deps = {}) {
+  const promptFn = deps.promptFn || promptInput;
+  const activeAuth = deps.auth || auth;
+  const activeBrain = deps.brain || brain;
+  const activeVoice = deps.voice || voice;
+  const startTuiFn = deps.startServer || startServer;
+  const launchWindowFn = deps.launchTuiWindow || launchTuiWindow;
+  const exitFn = deps.exitFn || process.exit;
+  const skipAuth = Boolean(deps.skipAuth);
+
+  if (!skipAuth) {
+    await ensureCliAuthenticated();
+  }
   if (memory._initPromise) {
     await memory._initPromise.catch(() => {});
   }
@@ -778,57 +948,67 @@ async function main() {
   while (true) {
     printBanner();
 
-    const answer = await promptInput(
+    const answer = await promptFn(
       "\nChoose mode [1-5], 'face setup', or 'recovery setup' and press Enter (default 4): ",
       { mask: false }
     );
 
-    const rawChoice = (answer || "").trim() || "4";
-    const choice = rawChoice.toLowerCase();
+    const trimmed = String(answer || "").trim().toLowerCase();
+    const choice = trimmed || (pipedEndReached ? "5" : "4");
 
     if (choice === "face setup" || choice === "face") {
-      await runCliFaceSetup();
+      await runCliFaceSetup({ ...deps, promptFn, auth: activeAuth });
       continue;
     } else if (["recovery setup", "recovery", "security setup"].includes(choice)) {
-      await runRecoveryWaysSetup();
+      await runRecoveryWaysSetup(promptFn, activeAuth);
       continue;
     } else if (choice === "1") {
-      const chatRl = readline.createInterface({ input: process.stdin, output: process.stdout });
-      await runTextChatMode(chatRl, false);
-      chatRl.close();
-      process.exit(0);
+      await runTextChatMode(false, { promptFn, voice: activeVoice, brain: activeBrain, auth: activeAuth });
+      continue;
     } else if (choice === "2") {
-      await runHandsFreeMode();
-      process.exit(0);
+      await runHandsFreeMode({ ...deps, promptFn, voice: activeVoice, brain: activeBrain, auth: activeAuth });
+      continue;
     } else if (choice === "3") {
-      const chatRl = readline.createInterface({ input: process.stdin, output: process.stdout });
-      await runTextChatMode(chatRl, true);
-      chatRl.close();
-      process.exit(0);
+      await runTextChatMode(true, { promptFn, voice: activeVoice, brain: activeBrain, auth: activeAuth });
+      continue;
     } else if (choice === "4") {
       console.log("\nLaunching Tuin Pink Visual TUI (Three.js 3D Heart + Live Avatar)...");
-      try {
-        execFileSync(
-          "powershell",
-          [
-            "-NoProfile",
-            "-Command",
-            `Get-NetTCPConnection -LocalPort ${PORT} -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }`,
-          ],
-          { stdio: "ignore", timeout: 3000 }
-        );
-      } catch {}
-      startServer(PORT);
-      setTimeout(() => {
-        launchTuiWindow(`http://127.0.0.1:${PORT}`);
-        console.log("Tuin Visual TUI opened! Keep this terminal open while chatting (Ctrl+C to close server).");
-      }, 600);
-      return;
-    } else {
+      if (process.env.TUIN_NO_BROWSER !== "1" && !deps.skipPortKill) {
+        try {
+          execFileSync(
+            "powershell",
+            [
+              "-NoProfile",
+              "-Command",
+              `Get-NetTCPConnection -LocalPort ${PORT} -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }`,
+            ],
+            { stdio: "ignore", timeout: 3000 }
+          );
+        } catch {}
+      }
+      const srv = startTuiFn(deps.port || PORT);
+      if (process.env.TUIN_NO_BROWSER !== "1") {
+        setTimeout(() => {
+          launchWindowFn(`http://127.0.0.1:${deps.port || PORT}`);
+          console.log("Tuin Visual TUI opened! Keep this terminal open while chatting (Ctrl+C to close server).");
+        }, 600);
+      }
+      return { launchedTui: true, server: srv };
+    } else if (["5", "exit", "quit", "bye"].includes(choice)) {
       console.log("Bye meri jaan!");
-      process.exit(0);
+      await gracefulExit(0, exitFn);
+      return { exited: true };
+    } else {
+      console.log(`[!] Unknown menu option "${trimmed}". Enter 1-5, 'face setup', or 'recovery setup'.`);
     }
   }
+}
+
+async function main() {
+  process.on("SIGINT", () => {
+    gracefulExit(0).catch(() => process.exit(0));
+  });
+  await runCliSession();
 }
 
 if (require.main === module) {
@@ -839,6 +1019,14 @@ module.exports = {
   printBanner,
   ensureCliAuthenticated,
   runCliFaceScanBridge,
+  runCliFaceSetup,
   runForgotPasswordFlow,
   runRecoveryWaysSetup,
+  runChangePasswordFlow,
+  runTextChatMode,
+  runHandsFreeMode,
+  handleInChatCommand,
+  runCliSession,
+  gracefulExit,
+  closeCliHandles,
 };
