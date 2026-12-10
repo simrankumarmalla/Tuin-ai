@@ -204,9 +204,15 @@
           <h3>Quick Apps</h3>
           <button type="button" class="pill-info-icon" id="quickAppsSectionInfo" data-tip="quickAppsSection" aria-label="Quick Apps info">i</button>
         </div>
-        <button type="button" class="icon-btn mini-btn" data-close="quickAppsModal" data-tip="closeModal" aria-label="Close">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
+        <div class="modal-header-actions">
+          <button type="button" class="quick-open-all-btn" id="btnOpenAllQuickApps" data-tip="openAllApps" aria-label="Open All Quick Apps">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/></svg>
+            <span>Open All</span>
+          </button>
+          <button type="button" class="icon-btn mini-btn" data-close="quickAppsModal" data-tip="closeModal" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
       <div class="quick-apps-sections">
         <div>

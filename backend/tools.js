@@ -78,6 +78,43 @@ const ALLOWED_STORE_PATTERNS = new Set([
 ]);
 
 const _toolLog = [];
+
+const QUICK_APPS = [
+  // Portals & Google Chrome Sites
+  { id: "nxtwave", label: "NxtWave", group: "Portals & Google Chrome Sites", kind: "web", url: "https://learning.ccbp.in/" },
+  { id: "youtube", label: "YouTube", group: "Portals & Google Chrome Sites", kind: "web", url: "https://www.youtube.com" },
+  { id: "linkedin", label: "LinkedIn", group: "Portals & Google Chrome Sites", kind: "web", url: "https://www.linkedin.com" },
+  { id: "instagram", label: "Instagram", group: "Portals & Google Chrome Sites", kind: "web", url: "https://www.instagram.com" },
+  { id: "github", label: "GitHub", group: "Portals & Google Chrome Sites", kind: "web", url: "https://github.com/simrankumarmalla" },
+  { id: "gmail", label: "Gmail", group: "Portals & Google Chrome Sites", kind: "web", url: "https://mail.google.com" },
+  { id: "speedtest", label: "Speedtest", group: "Portals & Google Chrome Sites", kind: "web", url: "https://www.speedtest.net" },
+  { id: "spotify", label: "Spotify", group: "Portals & Google Chrome Sites", kind: "app" },
+  { id: "whatsapp", label: "WhatsApp", group: "Portals & Google Chrome Sites", kind: "app" },
+  // Browsers & Developer Terminals
+  { id: "antigravity", label: "Antigravity IDE", group: "Browsers & Developer Terminals", kind: "app" },
+  { id: "vscode", label: "VS Code", group: "Browsers & Developer Terminals", kind: "app" },
+  { id: "chrome", label: "Google Chrome", group: "Browsers & Developer Terminals", kind: "app" },
+  { id: "edge", label: "Microsoft Edge", group: "Browsers & Developer Terminals", kind: "app" },
+  { id: "brave", label: "Brave Browser", group: "Browsers & Developer Terminals", kind: "app" },
+  { id: "terminal", label: "Windows Terminal", group: "Browsers & Developer Terminals", kind: "app" },
+  { id: "powershell", label: "PowerShell", group: "Browsers & Developer Terminals", kind: "app" },
+  // Windows 11 Utilities & Store Apps
+  { id: "calculator", label: "Calculator", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "camera", label: "Camera", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "explorer", label: "File Explorer", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "notepad", label: "Notepad", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "paint", label: "Paint", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "photos", label: "Photos", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "snippingtool", label: "Snipping Tool", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "settings", label: "Windows Settings", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "store", label: "Microsoft Store", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "todo", label: "Microsoft To Do", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  { id: "weather", label: "Weather", group: "Windows 11 Utilities & Store Apps", kind: "app" },
+  // Lenovo LOQ Utilities & Games
+  { id: "lenovovantage", label: "Lenovo Vantage", group: "Lenovo LOQ Utilities & Games", kind: "app" },
+  { id: "nahimic", label: "Nahimic", group: "Lenovo LOQ Utilities & Games", kind: "app" },
+  { id: "hillclimbracing", label: "Hill Climb Racing", group: "Lenovo LOQ Utilities & Games", kind: "app" },
+];
 const _pendingTimerAlerts = [];
 let _activeTimerInfo = null;
 let _activeTimeoutHandle = null;
@@ -319,6 +356,22 @@ async function clearHungSpotify() {
 
 async function openAppDetailed(appName) {
   const clean = String(appName || "").toLowerCase().trim();
+  if (
+    [
+      "all",
+      "all apps",
+      "all quick apps",
+      "all_quick_apps",
+      "__all_quick_apps__",
+      "open all apps",
+      "open all quick apps",
+      "everything in quick apps",
+      "apps t",
+      "apps tea",
+    ].includes(clean)
+  ) {
+    return openAllQuickApps();
+  }
   let result = "";
   let normalizedApp = clean;
   let launchUrl = null;
@@ -666,6 +719,62 @@ async function openAppDetailed(appName) {
 async function openApp(appName) {
   const details = await openAppDetailed(appName);
   return details.message;
+}
+
+/**
+ * Stagger-launch every unique app & website in QUICK_APPS (default 250ms spacing)
+ * so Windows 11 and Chrome handle all launches smoothly without CPU/window spikes.
+ */
+async function openAllQuickApps(options = {}) {
+  const delayMs = Number.isFinite(Number(options.delayMs)) ? Math.max(0, Number(options.delayMs)) : 250;
+  const launcher = typeof options.launchFn === "function" ? options.launchFn : module.exports.openAppDetailed;
+  const seenIds = new Set();
+  const uniqueApps = [];
+  for (const item of QUICK_APPS) {
+    if (item && item.id && !seenIds.has(item.id)) {
+      seenIds.add(item.id);
+      uniqueApps.push(item);
+    }
+  }
+
+  const opened = [];
+  const openedIds = [];
+  const skipped = [];
+
+  for (let i = 0; i < uniqueApps.length; i++) {
+    const entry = uniqueApps[i];
+    try {
+      const res = await launcher(entry.id);
+      if (res && res.ok !== false) {
+        opened.push(entry.label);
+        openedIds.push(entry.id);
+      } else {
+        skipped.push({ id: entry.id, label: entry.label, error: res?.error || res?.message || "Skipped" });
+      }
+    } catch (err) {
+      skipped.push({ id: entry.id, label: entry.label, error: err.message });
+    }
+    if (i < uniqueApps.length - 1 && delayMs > 0) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+
+  const total = uniqueApps.length;
+  const success = opened.length > 0;
+  const message = success
+    ? `Done! I've launched all ${opened.length} apps and websites from your Quick Apps list.`
+    : "Could not launch Quick Apps right now.";
+  recordToolLog(`[TOOL EXECUTED] open_all_quick_apps() -> Opened ${opened.length}/${total} Quick Apps`);
+  return {
+    success,
+    ok: success,
+    app: "all_quick_apps",
+    total,
+    opened,
+    openedIds,
+    skipped,
+    message,
+  };
 }
 
 async function openYoutubeAndSearch(query = "") {
@@ -1136,8 +1245,10 @@ async function lookupFact(query) {
 }
 
 module.exports = {
+  QUICK_APPS,
   openApp,
   openAppDetailed,
+  openAllQuickApps,
   openUrlInBrowser,
   openYoutubeAndSearch,
   playSong,

@@ -133,6 +133,7 @@
 
   // Modals
   const quickAppsModal = $("quickAppsModal");
+  const btnOpenAllQuickApps = $("btnOpenAllQuickApps");
   const settingsModal = $("settingsModal");
   const tabBtnMemories = $("tabBtnMemories");
   const tabBtnSystem = $("tabBtnSystem");
@@ -216,6 +217,10 @@
     quickAppsSection: {
       name: "Quick Apps Launcher",
       desc: "Launches supported desktop apps and websites in 1 click without extra passwords.",
+    },
+    openAllApps: {
+      name: "Open All Quick Apps",
+      desc: "Stagger-launches every desktop app and Chrome website listed in Quick Apps cleanly.",
     },
     appNxtwave: {
       name: "NxtWave",
@@ -2223,7 +2228,28 @@
     });
   });
 
-  btnQuickApps.addEventListener("click", () => quickAppsModal.classList.remove("hidden"));
+  async function syncQuickAppsRegistry() {
+    try {
+      const res = await authFetch("/api/quick-apps");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data?.apps)) {
+        data.apps.forEach((item) => {
+          if (item?.id && item?.label && !QUICK_APP_STATUS_LABELS[item.id]) {
+            QUICK_APP_STATUS_LABELS[item.id] = `Opening ${item.label}...`;
+          }
+          if (item?.id && item?.url && !WEB_QUICK_URLS[item.id]) {
+            WEB_QUICK_URLS[item.id] = item.url;
+          }
+        });
+      }
+    } catch {}
+  }
+
+  btnQuickApps.addEventListener("click", () => {
+    quickAppsModal.classList.remove("hidden");
+    syncQuickAppsRegistry();
+  });
   document.querySelectorAll(".pill-info-icon, .pill[data-tip]").forEach((el) => {
     el.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2276,6 +2302,7 @@
     spotify: "Opening Spotify...",
     whatsapp: "Opening WhatsApp...",
     vscode: "Opening VS Code...",
+    all_quick_apps: "Launching all Quick Apps & websites...",
   };
 
   async function launchQuickApp(app) {
@@ -2324,6 +2351,10 @@
       }
     });
   });
+
+  if (btnOpenAllQuickApps) {
+    btnOpenAllQuickApps.addEventListener("click", () => launchQuickApp("all_quick_apps"));
+  }
 
   let memFaceStream = null;
   let memFaceScanCancelled = false;

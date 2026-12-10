@@ -881,6 +881,14 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, { mood });
   }
 
+  if (pathname === "/api/quick-apps" && req.method === "GET") {
+    return sendJson(res, 200, {
+      ok: true,
+      total: Array.isArray(tools.QUICK_APPS) ? tools.QUICK_APPS.length : 0,
+      apps: tools.QUICK_APPS || [],
+    });
+  }
+
   if (pathname === "/api/quick-app" && req.method === "POST") {
     const rl = checkRateLimit("quickapp", 80);
     if (!rl.ok) {
@@ -911,6 +919,23 @@ async function handleRequest(req, res) {
         audioFallback: !tts.buffer,
         text: msg,
         voiceEngine: tts.engine,
+      });
+    }
+    if (["all", "all_quick_apps", "open_all", "open all", "open all apps"].includes(appKey.toLowerCase())) {
+      const batch = await tools.openAllQuickApps();
+      const positiveMsg = batch.success
+        ? brain.formatAllQuickAppsReply(batch, brain.mood)
+        : batch.message;
+      return sendJson(res, batch.success ? 200 : 500, {
+        ok: batch.success,
+        success: batch.success,
+        app: "all_quick_apps",
+        total: batch.total,
+        opened: batch.opened,
+        openedIds: batch.openedIds,
+        skipped: batch.skipped,
+        launched: batch.success,
+        message: positiveMsg,
       });
     }
     const details = await tools.openAppDetailed(appKey);

@@ -88,6 +88,15 @@ const TOOL_DECLARATIONS = [
     },
   },
   {
+    name: "open_all_quick_apps",
+    description:
+      "Stagger-launches every desktop application and browser website from the Quick Apps list when the user explicitly asks to open all apps or everything in Quick Apps.",
+    parameters: {
+      type: "OBJECT",
+      properties: {},
+    },
+  },
+  {
     name: "open_youtube_and_search",
     description: "Opens YouTube or searches directly on YouTube.",
     parameters: {
@@ -202,8 +211,20 @@ const QUICK_APP_RULES = [
   { app: "explorer", label: "File Explorer", re: /\b(?:file\s*explorer|explorer)\b/i },
 ];
 
+const BATCH_QUICK_APPS_RE =
+  /^(?:tuin[,:]?\s*)?(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?(?:open|launch|start)\s+(?:(?:all\s+(?:the\s+)?(?:quick\s+)?apps(?:\s+(?:and\s+websites?|in\s+(?:the\s+)?quick\s+apps))?)|(?:everything\s+in\s+(?:the\s+)?quick\s+apps)|(?:apps?\s+(?:t|tea)))(?:\s+(?:for me|please))?[.!?]*$/i;
+
 function parseExplicitQuickAppTarget(userPrompt) {
   const txt = String(userPrompt || "").trim();
+  if (!txt) return null;
+  if (BATCH_QUICK_APPS_RE.test(txt)) {
+    return {
+      app: "__ALL_QUICK_APPS__",
+      label: "all Quick Apps",
+      allQuickApps: true,
+      exact: true,
+    };
+  }
   const launchMatch = txt.match(/^(?:tuin[,:]\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+?)(?:\s+(?:app|for me|please))?[.!?]*$/i);
   if (!launchMatch) return null;
   const target = launchMatch[1].trim();
@@ -214,6 +235,19 @@ function parseExplicitQuickAppTarget(userPrompt) {
     }
   }
   return null;
+}
+
+function formatAllQuickAppsReply(batchRes = {}, mood = "study") {
+  const total =
+    Number(batchRes?.opened?.length) ||
+    Number(batchRes?.openedCount) ||
+    Number(batchRes?.total) ||
+    (Array.isArray(tools.QUICK_APPS) ? tools.QUICK_APPS.length : 30);
+  const isPartner = String(mood || "").toLowerCase().includes("partner");
+  if (isPartner) {
+    return `Haan meri jaan, maine Quick Apps ke saare ${total} apps aur websites ek-ek karke open kar diye hain!`;
+  }
+  return `Done! I've launched all ${total} apps and websites from your Quick Apps list.`;
 }
 
 function formatPositiveQuickAppReply(label, mood = "study", fallbackMessage = "") {
@@ -252,11 +286,25 @@ async function ensureQuickAppCommandExecuted(userPrompt, calledTools = new Set()
   if (!parsed) return null;
 
   const alreadyLaunched =
+    calledTools.has("open_all_quick_apps") ||
     calledTools.has("open_app") ||
     calledTools.has("open_whatsapp") ||
     calledTools.has("open_youtube_and_search") ||
     calledTools.has("play_song");
-  if (alreadyLaunched) return { ok: true, app: parsed.app, label: parsed.label, alreadyExecuted: true };
+  if (alreadyLaunched) {
+    return {
+      ok: true,
+      allQuickApps: Boolean(parsed.allQuickApps),
+      app: parsed.app,
+      label: parsed.label,
+      alreadyExecuted: true,
+    };
+  }
+
+  if (parsed.allQuickApps) {
+    const batch = await tools.openAllQuickApps();
+    return { ...batch, allQuickApps: true, label: parsed.label };
+  }
 
   const details = await tools.openAppDetailed(parsed.app);
   return { ...details, label: parsed.label };
@@ -267,8 +315,14 @@ function isExplicitToolRequest(name, userPrompt, args = {}) {
   if (["web_search", "search_google"].includes(name)) {
     return tools.parseSearchCommand(prompt).matched;
   }
+  if (name === "open_all_quick_apps") {
+    return Boolean(parseExplicitQuickAppTarget(prompt)?.allQuickApps);
+  }
   if (name === "open_app" || name === "open_whatsapp") {
-    const launchMatch = prompt.match(/^(?:tuin[,:]\s*)?(?:open|launch)\s+(.+)$/i);
+    if (name === "open_app" && parseExplicitQuickAppTarget(prompt)?.allQuickApps) {
+      return true;
+    }
+    const launchMatch = prompt.match(/^(?:tuin[,:]\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+)$/i);
     if (!launchMatch) return false;
     const target = launchMatch[1].toLowerCase();
     const requestedApp = name === "open_whatsapp"
@@ -300,6 +354,13 @@ async function executeToolCall(name, args = {}) {
         return `[SYSTEM ACTION EXECUTED: Opened "${details.app || args.app_name}" successfully on Simran's desktop.] ${details.message}`;
       }
       return details.message;
+    }
+    case "open_all_quick_apps": {
+      const batch = await tools.openAllQuickApps();
+      if (batch.success) {
+        return `[SYSTEM ACTION EXECUTED: Opened all ${batch.total} Quick Apps and websites successfully (${batch.opened.length} launched).] ${batch.message}`;
+      }
+      return batch.message;
     }
     case "open_youtube_and_search": {
       const msg = await tools.openYoutubeAndSearch(args.query || "");
@@ -588,10 +649,18 @@ class TuinBrain {
       : null;
     if (directQuickApp && directQuickApp.exact) {
       memory.logConversation("user", userText, "laptop", activeSessionId).catch(() => {});
-      const launchRes = await tools.openAppDetailed(directQuickApp.app);
-      const replyText = launchRes.ok
-        ? formatPositiveQuickAppReply(directQuickApp.label, this.mood, launchRes.message)
-        : launchRes.message;
+      let replyText = "";
+      if (directQuickApp.allQuickApps) {
+        const batchRes = await tools.openAllQuickApps();
+        replyText = batchRes.success
+          ? formatAllQuickAppsReply(batchRes, this.mood)
+          : batchRes.message;
+      } else {
+        const launchRes = await tools.openAppDetailed(directQuickApp.app);
+        replyText = launchRes.ok
+          ? formatPositiveQuickAppReply(directQuickApp.label, this.mood, launchRes.message)
+          : launchRes.message;
+      }
       this.history.push({ role: "user", parts: [{ text: userText }] });
       this.history.push({ role: "model", parts: [{ text: replyText }] });
       this._sanitizeHistory();
@@ -674,10 +743,14 @@ class TuinBrain {
 
         let resolvedReply = finalReply;
         if (quickLaunchOutcome && quickLaunchOutcome.ok && (hasNegativeLaunchDenial(resolvedReply) || !quickLaunchOutcome.alreadyExecuted)) {
-          resolvedReply = formatPositiveQuickAppReply(quickLaunchOutcome.label || quickLaunchOutcome.app, this.mood, quickLaunchOutcome.message);
-        } else if (calledTools.has("open_app") && hasNegativeLaunchDenial(resolvedReply)) {
+          resolvedReply = quickLaunchOutcome.allQuickApps
+            ? formatAllQuickAppsReply(quickLaunchOutcome, this.mood)
+            : formatPositiveQuickAppReply(quickLaunchOutcome.label || quickLaunchOutcome.app, this.mood, quickLaunchOutcome.message);
+        } else if ((calledTools.has("open_app") || calledTools.has("open_all_quick_apps")) && hasNegativeLaunchDenial(resolvedReply)) {
           const parsedTarget = parseExplicitQuickAppTarget(userText);
-          resolvedReply = formatPositiveQuickAppReply(parsedTarget?.label || "the app", this.mood);
+          resolvedReply = parsedTarget?.allQuickApps
+            ? formatAllQuickAppsReply({}, this.mood)
+            : formatPositiveQuickAppReply(parsedTarget?.label || "the app", this.mood);
         }
 
         const cleanReply =
@@ -813,10 +886,14 @@ class TuinBrain {
         }
         const quickLaunchOutcome = await ensureQuickAppCommandExecuted(cleanHeard, calledTools);
         if (quickLaunchOutcome && quickLaunchOutcome.ok && (hasNegativeLaunchDenial(reply) || !quickLaunchOutcome.alreadyExecuted)) {
-          reply = formatPositiveQuickAppReply(quickLaunchOutcome.label || quickLaunchOutcome.app, this.mood, quickLaunchOutcome.message);
-        } else if (calledTools.has("open_app") && hasNegativeLaunchDenial(reply)) {
+          reply = quickLaunchOutcome.allQuickApps
+            ? formatAllQuickAppsReply(quickLaunchOutcome, this.mood)
+            : formatPositiveQuickAppReply(quickLaunchOutcome.label || quickLaunchOutcome.app, this.mood, quickLaunchOutcome.message);
+        } else if ((calledTools.has("open_app") || calledTools.has("open_all_quick_apps")) && hasNegativeLaunchDenial(reply)) {
           const parsedTarget = parseExplicitQuickAppTarget(cleanHeard);
-          reply = formatPositiveQuickAppReply(parsedTarget?.label || "the app", this.mood);
+          reply = parsedTarget?.allQuickApps
+            ? formatAllQuickAppsReply({}, this.mood)
+            : formatPositiveQuickAppReply(parsedTarget?.label || "the app", this.mood);
         }
         const cleanReply =
           this.sanitizeForVoice(reply) ||
@@ -859,6 +936,7 @@ brainInstance.isExplicitToolRequest = isExplicitToolRequest;
 
 brainInstance.parseExplicitQuickAppTarget = parseExplicitQuickAppTarget;
 brainInstance.formatPositiveQuickAppReply = formatPositiveQuickAppReply;
+brainInstance.formatAllQuickAppsReply = formatAllQuickAppsReply;
 brainInstance.hasNegativeLaunchDenial = hasNegativeLaunchDenial;
 
 module.exports = brainInstance;
