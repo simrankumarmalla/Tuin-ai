@@ -445,7 +445,24 @@
 
   function getWatchdogMs() {
     const val = Number(window.TUIN_WATCHDOG_MS);
-    return Number.isFinite(val) && val >= 50 ? val : 20000;
+    return Number.isFinite(val) && val >= 50 ? val : 50000;
+  }
+
+  function getSpeakingWatchdogMs() {
+    const val = Number(window.TUIN_WATCHDOG_MS);
+    return Number.isFinite(val) && val >= 50 ? val : 120000;
+  }
+
+  function createAbortError(message = "Request timed out") {
+    const err = new Error(message);
+    err.name = "AbortError";
+    return err;
+  }
+
+  function isTimeoutOrAbortError(err) {
+    if (!err) return false;
+    if (err.name === "AbortError" || err.name === "TimeoutError") return true;
+    return /timeout|timed out|abort/i.test(String(err.message || ""));
   }
 
   function clearThinkingWatchdog() {
@@ -470,7 +487,7 @@
       if (!isSpeechPaused && (currentAudio || speechSimActive)) {
         stopSpeaking();
       }
-    }, getWatchdogMs());
+    }, getSpeakingWatchdogMs());
   }
 
   function clearListeningWatchdog() {
@@ -499,7 +516,7 @@
   async function authFetchWithTimeout(url, options = {}, timeoutMs = getWatchdogMs()) {
     const controller = new AbortController();
     activeTurnAbortController = controller;
-    const timer = setTimeout(() => controller.abort(new Error("Request timed out")), timeoutMs);
+    const timer = setTimeout(() => controller.abort(createAbortError("Request timed out")), timeoutMs);
     try {
       return await authFetch(url, Object.assign({}, options, { signal: controller.signal }));
     } finally {
@@ -895,7 +912,7 @@
           thinkingBar.classList.add("hidden");
           window.tuinAvatar?.setThinking(false);
           if (activeTurnAbortController) {
-            try { activeTurnAbortController.abort(new Error("Watchdog 20s timeout")); } catch {}
+            try { activeTurnAbortController.abort(createAbortError("Watchdog timeout")); } catch {}
             activeTurnAbortController = null;
           }
           resetTurnQueue();
@@ -1393,7 +1410,7 @@
         }
       } catch (err) {
         pushThinking(-1);
-        const msg = err?.name === "AbortError"
+        const msg = isTimeoutOrAbortError(err)
           ? "Response took too long, jaan. Ready for your next message!"
           : `Something went wrong: ${err.message}`;
         addChatBubble("TUIN", msg, true, null, null, { mode: turnMood });
@@ -1655,8 +1672,8 @@
         }
       } catch (err) {
         pushThinking(-1);
-        const msg = err?.name === "AbortError"
-          ? "Voice link timed out after 20s, jaan. Listening again!"
+        const msg = isTimeoutOrAbortError(err)
+          ? "Voice link timed out, jaan. Listening again!"
           : `Voice chat notice: ${err.message}`;
         addChatBubble("TUIN", msg, true, null, null, { mode: turnMood });
       } finally {

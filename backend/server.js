@@ -266,6 +266,29 @@ function measureTcpPing(host, port = 443, timeoutMs = 2000) {
   });
 }
 
+/** Run an async operation with a clean bounded timeout (clearing the timer on settle). */
+function runWithTimeout(promise, ms, message) {
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+/** Synthesize inline reply audio with a bounded ceiling so slow TTS falls back cleanly without blocking text delivery. */
+async function synthesizeInlineSpeech(text, timeoutMs = 20000) {
+  return runWithTimeout(
+    voice.synthesizeSpeech(text),
+    timeoutMs,
+    `Inline TTS exceeded ${timeoutMs}ms`
+  ).catch((err) => {
+    console.warn("[Server Inline TTS fallback]", err.message);
+    return { buffer: null, mime: null, engine: voice.getActiveVoiceEngine() };
+  });
+}
+
 async function updatePingOnce() {
   if (_pingInFlight) return _lastPingMs;
   _pingInFlight = true;
@@ -710,19 +733,20 @@ async function handleRequest(req, res) {
         return sendJson(res, 400, { error: "Empty message" });
       }
       const prompt = userText || `Please review this attached file: ${attachment?.name || "file"}`;
-      const askTimeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("AI response timed out after 20s")), 20000)
-      );
-      const reply = await Promise.race([brain.ask(prompt, attachment), askTimeout]).catch((err) => {
+      const reply = await runWithTimeout(
+        brain.ask(prompt, attachment),
+        25000,
+        "AI response timed out after 25s"
+      ).catch((err) => {
         console.warn("[Server /api/chat recovery]", err.message);
-        return "Jaan, the connection took a little longer than 20 seconds. Please send that once more!";
+        return "Jaan, the connection took a little longer than usual. Please send that once more!";
       });
       let audioBase64 = null;
       let audioMime = null;
       let audioFallback = false;
       let engine = voice.getActiveVoiceEngine();
       if (shouldSpeak) {
-        const tts = await voice.synthesizeSpeech(reply);
+        const tts = await synthesizeInlineSpeech(reply, 20000);
         engine = tts.engine;
         audioFallback = !tts.buffer;
         if (tts.buffer) {
@@ -765,10 +789,11 @@ async function handleRequest(req, res) {
       if (!audioBase64) {
         return sendJson(res, 400, { error: "Missing audio" });
       }
-      const voiceTimeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Voice request timed out after 20s")), 20000)
-      );
-      const resData = await Promise.race([brain.askAudio(audioBase64, mimeType), voiceTimeout]).catch((err) => {
+      const resData = await runWithTimeout(
+        brain.askAudio(audioBase64, mimeType),
+        25000,
+        "Voice request timed out after 25s"
+      ).catch((err) => {
         console.warn("[Server /api/voice-chat recovery]", err.message);
         return {
           silence: false,
@@ -784,7 +809,7 @@ async function handleRequest(req, res) {
       let audioFallback = false;
       let engine = voice.getActiveVoiceEngine();
       if (shouldSpeak && resData.reply) {
-        const tts = await voice.synthesizeSpeech(resData.reply);
+        const tts = await synthesizeInlineSpeech(resData.reply, 20000);
         engine = tts.engine;
         audioFallback = !tts.buffer;
         if (tts.buffer) {
