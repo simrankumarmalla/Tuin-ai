@@ -544,9 +544,10 @@
   function syncComposerState() {
     const busy = isResponseBusy();
     if (entryMsg) {
-      entryMsg.disabled = busy;
-      entryMsg.classList.toggle("is-disabled", busy);
-      entryMsg.setAttribute("aria-disabled", busy ? "true" : "false");
+      // Keep textarea always enabled so Simran can draft/edit/paste while Tuin thinks or speaks
+      entryMsg.disabled = false;
+      entryMsg.classList.remove("is-disabled");
+      entryMsg.setAttribute("aria-disabled", "false");
     }
     if (btnSend) {
       btnSend.dataset.mode = busy ? "stop" : "send";
@@ -1635,7 +1636,7 @@
   }
 
   function sendPrompt(overrideText = null) {
-    if (isResponseBusy() || entryMsg.disabled) return;
+    if (isResponseBusy()) return;
     ensureAudioUnlocked();
     stopSpeaking();
     const rawText = overrideText !== null ? overrideText : entryMsg.value.trim();
@@ -1769,16 +1770,12 @@
   entryMsg.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (isResponseBusy() || entryMsg.disabled) return;
+      if (isResponseBusy()) return;
       ensureAudioUnlocked();
       sendPrompt();
     }
   });
   entryMsg.addEventListener("paste", (e) => {
-    if (isResponseBusy() || entryMsg.disabled) {
-      e.preventDefault();
-      return;
-    }
     const cd = e.clipboardData;
     if (!cd) return;
 
@@ -4059,7 +4056,9 @@
         pausedAudioTime,
         pausedSpeechMode,
         isListening: handsFreeActive,
+        isBusy: isResponseBusy(),
         inputDisabled: Boolean(entryMsg?.disabled),
+        draftValue: entryMsg?.value || "",
         sendButtonMode: btnSend?.dataset?.mode || "send",
         sendButtonLabel: btnSend?.getAttribute("aria-label") || "",
         heartIsSpeaking: Boolean(threeHeartBgEl?.classList?.contains("is-speaking")),

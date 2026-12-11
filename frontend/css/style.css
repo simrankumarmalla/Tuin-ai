@@ -671,36 +671,42 @@ html[data-mood="partner"] .ping-bad { color: #991B1B; border-color: var(--glass-
   box-shadow: none !important;
 }
 
-.three-bg-layer,
-.three-bg-layer canvas {
-  position: absolute;
-  inset: 0;
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-  z-index: 0;
-}
-
 .three-bg-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  height: 100%;
   filter: brightness(1);
   opacity: 0.88;
-  transform: scale(1);
+  transform: translate(-50%, -50%) scale(1);
   transform-origin: center center;
   transition: filter 280ms ease, opacity 280ms ease, transform 280ms ease;
+}
+
+.three-bg-layer canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100% !important;
+  height: 100% !important;
+  transform: translate(-50%, -50%);
+  display: block;
+  z-index: 0;
 }
 
 html[data-mood="study"] #threeHeartBg.is-speaking,
 html[data-mood="study"] .stage-viewport.is-speaking #threeHeartBg {
   filter: brightness(1.45) drop-shadow(0 0 24px rgba(59, 130, 246, 0.82)) drop-shadow(0 0 46px rgba(96, 165, 250, 0.62));
   opacity: 1;
-  transform: scale(calc(1 + var(--heart-audio-pulse, 0)));
+  transform: translate(-50%, -50%) scale(calc(1 + var(--heart-audio-pulse, 0)));
 }
 
 html[data-mood="partner"] #threeHeartBg.is-speaking,
 html[data-mood="partner"] .stage-viewport.is-speaking #threeHeartBg {
   filter: brightness(1.45) drop-shadow(0 0 24px rgba(236, 72, 153, 0.82)) drop-shadow(0 0 46px rgba(244, 114, 182, 0.62));
   opacity: 1;
-  transform: scale(calc(1 + var(--heart-audio-pulse, 0)));
+  transform: translate(-50%, -50%) scale(calc(1 + var(--heart-audio-pulse, 0)));
 }
 
 /* Mode Ambient Backgrounds (Strictly Behind Portrait & UI Cards, Exclusion Zones Enforced) */

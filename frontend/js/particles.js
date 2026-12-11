@@ -23,30 +23,51 @@ if (container) {
   const positions = new Float32Array(COUNT * 3);
   const colors = new Float32Array(COUNT * 3);
 
-  // Precompute static heart particle surface coordinates & crack seam coefficients
-  const baseX = new Float32Array(COUNT);
-  const baseY = new Float32Array(COUNT);
-  const baseZ = new Float32Array(COUNT);
-  const sideArr = new Float32Array(COUNT);
-  const seamArr = new Float32Array(COUNT);
+  // Precompute strictly mirrored left/right heart coordinates (equal lobe symmetry at x = 0)
+  const HALF = Math.floor(COUNT / 2);
+  const ACTIVE_COUNT = HALF * 2;
+  const baseX = new Float32Array(ACTIVE_COUNT);
+  const baseY = new Float32Array(ACTIVE_COUNT);
+  const baseZ = new Float32Array(ACTIVE_COUNT);
+  const sideArr = new Float32Array(ACTIVE_COUNT);
+  const seamArr = new Float32Array(ACTIVE_COUNT);
+  const noiseSeed = new Float32Array(HALF);
 
-  const cols = 140;
-  const rows = Math.max(1, Math.floor(COUNT / cols));
-  for (let i = 0; i < COUNT; i++) {
-    const u = ((i % cols) / cols) * Math.PI * 2;
-    const v = (Math.floor(i / cols) / rows) * Math.PI * 2;
+  const cols = 100;
+  const rows = Math.max(1, Math.floor(HALF / cols));
+  for (let i = 0; i < HALF; i++) {
+    const colIdx = i % cols;
+    const rowIdx = Math.floor(i / cols) % rows;
+    // Right lobe only: u in (0, pi) so hx0 >= 0 cleanly, mirrored to left lobe (-x)
+    const u = ((colIdx + 0.5) / cols) * Math.PI;
+    const v = ((rowIdx + 0.5) / rows) * Math.PI * 2;
     const sinU = Math.sin(u);
     const cosU = Math.cos(u);
     const hx0 = 16 * sinU * sinU * sinU;
     const hy0 = 13 * cosU - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u);
-    const thick = 0.3 + 0.7 * Math.abs(sinU);
-    baseX[i] = hx0 + Math.cos(v) * thick * 2.5;
-    baseY[i] = hy0;
-    baseZ[i] = Math.sin(v) * thick * 3.5;
+    const thick = 0.3 + 0.7 * sinU;
+    // Clamp interior tube offset so right half stays >= 0 before exact mirror to left half
+    const rx = Math.max(0, hx0 + Math.cos(v) * thick * 2.2);
+    const ry = hy0 + 2.5;
+    const rz = Math.sin(v) * thick * 3.2;
 
-    const nx = baseX[i] / 16.0;
-    sideArr[i] = nx >= 0 ? 1.0 : -1.0;
-    seamArr[i] = Math.max(0.0, 1.0 - Math.abs(nx) * 5.0);
+    baseX[i] = rx;
+    baseY[i] = ry;
+    baseZ[i] = rz;
+    sideArr[i] = 1.0;
+
+    const nx = rx / 16.0;
+    const seamVal = Math.max(0.0, 1.0 - nx * 5.0);
+    seamArr[i] = seamVal;
+    noiseSeed[i] = (i * 1.6180339) % 100;
+
+    // Exact mirrored left-lobe counterpart
+    const j = i + HALF;
+    baseX[j] = -rx;
+    baseY[j] = ry;
+    baseZ[j] = rz;
+    sideArr[j] = -1.0;
+    seamArr[j] = seamVal;
   }
 
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -76,6 +97,33 @@ if (container) {
     getCurrentScale: () => currentScale,
     getOpacity: () => material.opacity,
     isSpeaking: () => container.classList.contains("is-speaking"),
+    getSymmetryMetrics: () => {
+      const posArr = geometry.attributes.position.array;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let leftCount = 0;
+      let rightCount = 0;
+      for (let i = 0; i < ACTIVE_COUNT; i++) {
+        const x = posArr[i * 3];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (x < -0.0001) leftCount++;
+        else if (x > 0.0001) rightCount++;
+      }
+      return {
+        minX,
+        maxX,
+        leftWidth: Math.abs(minX),
+        rightWidth: Math.abs(maxX),
+        centerX: (minX + maxX) / 2,
+        leftCount,
+        rightCount,
+        rotX: points.rotation.x,
+        rotY: points.rotation.y,
+        camX: camera.position.x,
+        camY: camera.position.y,
+      };
+    },
   };
 
   function animate() {
@@ -123,10 +171,10 @@ if (container) {
     const rawAmp = window.tuinAudioLevel || 0;
     const voiceAmp = isHeartSpeaking ? Math.max(0.18, rawAmp) : rawAmp > 0.025 ? rawAmp : 0;
 
-    points.rotation.y = time * 0.22;
-    points.rotation.x = Math.sin(time * 0.35) * 0.05;
-    camera.position.x = Math.sin(time * 0.25) * 2.0;
-    camera.position.y = Math.cos(time * 0.20) * 1.1;
+    // Dead-center balanced alignment behind portrait (zero X/Y camera skew or asymmetric Y rotation)
+    points.position.set(0, 0, 0);
+    points.rotation.set(0, 0, 0);
+    camera.position.set(0, 0, 74);
     camera.lookAt(0, 0, 0);
 
     const tgtScale = BASE_HEART_SCALE * (isHeartSpeaking ? 1.0 + voiceAmp * 0.08 : 1.0);
@@ -146,26 +194,43 @@ if (container) {
     const beat = 1.0 + (voiceAmp > 0 ? (0.04 + 0.18 * voiceAmp) * Math.abs(Math.sin(time * 5.2)) * (1.0 - bp * 0.4) : 0.0);
     const chaos = 0.55 + voiceAmp * 2.2;
 
-    for (let i = 0; i < COUNT; i++) {
+    for (let i = 0; i < HALF; i++) {
       const crackFire = seamArr[i] * bp;
       const cf2 = crackFire * crackFire;
       const scatter = cf2 * chaos * 2.2;
-      const sx = Math.sin(i * 1.618 + time * 3.0) * scatter;
-      const sy = Math.sin(i * 2.718 + time * 2.5) * scatter;
-      const sz = Math.sin(i * 3.141 + time * 2.0) * scatter;
+      const seed = noiseSeed[i];
+      const sx = Math.abs(Math.sin(seed + time * 3.0)) * scatter * 0.65;
+      const sy = Math.sin(seed * 1.7 + time * 2.5) * scatter;
+      const sz = Math.sin(seed * 2.3 + time * 2.0) * scatter;
 
-      const tx = (baseX[i] * beat + sideArr[i] * bp * 7.5 + sx) * 1.55;
-      const ty = ((baseY[i] - 2.5) * beat - bp * bp * 3.5 + sy) * 1.55;
+      const tx = (baseX[i] * beat + bp * 5.5 + sx) * 1.55;
+      const ty = (baseY[i] * beat - bp * bp * 2.4 + sy) * 1.55;
       const tz = (baseZ[i] + sz) * 1.55;
 
       const i3 = i * 3;
-      posArr[i3] += (tx - posArr[i3]) * 0.12;
-      posArr[i3 + 1] += (ty - posArr[i3 + 1]) * 0.12;
-      posArr[i3 + 2] += (tz - posArr[i3 + 2]) * 0.12;
+      const nx = posArr[i3] + (tx - posArr[i3]) * 0.12;
+      const ny = posArr[i3 + 1] + (ty - posArr[i3 + 1]) * 0.12;
+      const nz = posArr[i3 + 2] + (tz - posArr[i3 + 2]) * 0.12;
 
-      colArr[i3] = Math.min(1, curC0.r + crackFire * curC1.r + voiceAmp * 0.12);
-      colArr[i3 + 1] = Math.min(1, curC0.g + crackFire * curC1.g + voiceAmp * 0.10);
-      colArr[i3 + 2] = Math.min(1, curC0.b + crackFire * curC1.b);
+      posArr[i3] = nx;
+      posArr[i3 + 1] = ny;
+      posArr[i3 + 2] = nz;
+
+      const rCol = Math.min(1, curC0.r + crackFire * curC1.r + voiceAmp * 0.12);
+      const gCol = Math.min(1, curC0.g + crackFire * curC1.g + voiceAmp * 0.10);
+      const bCol = Math.min(1, curC0.b + crackFire * curC1.b);
+      colArr[i3] = rCol;
+      colArr[i3 + 1] = gCol;
+      colArr[i3 + 2] = bCol;
+
+      // Exact bilaterally symmetric left lobe
+      const j3 = (i + HALF) * 3;
+      posArr[j3] = -nx;
+      posArr[j3 + 1] = ny;
+      posArr[j3 + 2] = nz;
+      colArr[j3] = rCol;
+      colArr[j3 + 1] = gCol;
+      colArr[j3 + 2] = bCol;
     }
 
     geometry.attributes.position.needsUpdate = true;
