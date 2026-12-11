@@ -1,15 +1,11 @@
 import * as THREE from "../vendor/three/build/three.module.js";
-import { EffectComposer } from "../vendor/three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "../vendor/three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "../vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { AfterimagePass } from "../vendor/three/examples/jsm/postprocessing/AfterimagePass.js";
 
 const container = document.getElementById("threeHeartBg");
 
 if (container) {
   const COUNT = 18000;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0f172a);
+  scene.background = null;
 
   const initW = Math.max(260, container.clientWidth || 560);
   const initH = Math.max(240, container.clientHeight || 480);
@@ -17,17 +13,11 @@ if (container) {
   const camera = new THREE.PerspectiveCamera(60, initW / initH, 0.1, 1000);
   camera.position.set(0, 0, 74);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setSize(initW, initH);
   renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 3));
+  renderer.setClearColor(0x000000, 0);
   container.appendChild(renderer.domElement);
-
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 1.35, 0.4, 0.15);
-  composer.addPass(bloomPass);
-  const afterimagePass = new AfterimagePass(0.62);
-  composer.addPass(afterimagePass);
 
   const geometry = new THREE.BufferGeometry();
   const positions = new Float32Array(COUNT * 3);
@@ -63,12 +53,12 @@ if (container) {
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
   const material = new THREE.PointsMaterial({
-    size: 0.45,
+    size: 0.56,
     vertexColors: true,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.68,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
   });
 
   const points = new THREE.Points(geometry, material);
@@ -76,10 +66,8 @@ if (container) {
 
   const clock = new THREE.Clock();
   let lastElapsed = 0;
-  const curBg = new THREE.Color(0x0f172a);
-  const tgtBg = new THREE.Color(0x0f172a);
-  let curC0 = { r: 0.16, g: 0.42, b: 1.0 };
-  let curC1 = { r: 0.56, g: 0.48, b: 0.0 };
+  let curC0 = { r: 0.11, g: 0.31, b: 0.85 };
+  let curC1 = { r: 0.23, g: 0.51, b: 0.96 };
 
   function animate() {
     requestAnimationFrame(animate);
@@ -96,20 +84,16 @@ if (container) {
     const lerpRate = isMorphing ? 1.15 : isUnlocking ? 4.8 : 9.0;
     const alpha = Math.min(1, 1 - Math.exp(-dt * lerpRate));
 
-    tgtBg.setHex(isLocked ? 0x1f070a : isPartner ? 0x1a0812 : 0x0f172a);
-    curBg.lerp(tgtBg, alpha);
-    scene.background.copy(curBg);
-
     const tgt0 = isLocked
-      ? { r: 0.94, g: 0.14, b: 0.16 }
+      ? { r: 0.86, g: 0.15, b: 0.15 }
       : isPartner
-        ? { r: 0.96, g: 0.28, b: 0.58 }
-        : { r: 0.16, g: 0.42, b: 1.0 };
+        ? { r: 0.86, g: 0.15, b: 0.47 }
+        : { r: 0.11, g: 0.31, b: 0.85 };
     const tgt1 = isLocked
-      ? { r: 0.0, g: 0.28, b: 0.22 }
+      ? { r: 0.94, g: 0.27, b: 0.27 }
       : isPartner
-        ? { r: 0.0, g: 0.44, b: 0.18 }
-        : { r: 0.56, g: 0.48, b: 0.0 };
+        ? { r: 0.90, g: 0.58, b: 0.54 }
+        : { r: 0.23, g: 0.51, b: 0.96 };
 
     curC0.r += (tgt0.r - curC0.r) * alpha;
     curC0.g += (tgt0.g - curC0.g) * alpha;
@@ -126,8 +110,7 @@ if (container) {
     camera.position.x = Math.sin(time * 0.25) * 2.0;
     camera.position.y = Math.cos(time * 0.20) * 1.1;
     camera.lookAt(0, 0, 0);
-    // Keep bloom and beat completely calm during silence; brighten & pulse only when audio output > 0.025
-    bloomPass.strength = 0.42 + voiceAmp * 1.25;
+    material.opacity = 0.64 + Math.min(0.24, voiceAmp * 0.28);
 
     const posArr = geometry.attributes.position.array;
     const colArr = geometry.attributes.color.array;
@@ -161,7 +144,7 @@ if (container) {
 
     geometry.attributes.position.needsUpdate = true;
     geometry.attributes.color.needsUpdate = true;
-    composer.render();
+    renderer.render(scene, camera);
   }
 
   new ResizeObserver((entries) => {
@@ -171,7 +154,6 @@ if (container) {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      composer.setSize(w, h);
     }
   }).observe(container);
 
