@@ -362,18 +362,18 @@ html, body {
   box-sizing: border-box;
 }
 
-/* Center Top Header: Brand + Right-Aligned Horizontal Controls Bar (Mood -> Ping -> Voice -> Synced -> Battery -> Three-Dot Menu) */
+/* Center Top Header Wrapper Card (Transparent: inner brand & pills float directly over background) */
 .top-header {
   grid-area: header;
   position: relative;
   z-index: 30;
-  background: var(--lg-card-fill);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid var(--glass-rim);
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
   border-radius: 16px;
   padding: 6px 14px;
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: none !important;
   min-width: 0;
   overflow: visible;
 }
@@ -625,17 +625,17 @@ html[data-mood="partner"] .ping-bad { color: #991B1B; border-color: var(--glass-
 
 .left-panel,
 .right-panel {
-  background: var(--lg-card-fill);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid var(--glass-rim);
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
   border-radius: 16px;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: none !important;
 }
 
 /* Center Column: Avatar Stage (~80% height) + Live Transcript Underneath */
@@ -653,24 +653,22 @@ html[data-mood="partner"] .ping-bad { color: #991B1B; border-color: var(--glass-
   position: relative;
   width: 100%;
   height: 100%;
-  background: var(--lg-card-fill);
 }
 
 .panel-subtitle { font-size: 12.5px; font-style: italic; color: var(--text-muted); }
 
-/* 3D Viewport */
+/* 3D Viewport Wrapper Card (Transparent: portrait, rotating heart & ambient streams float over open background) */
 .stage-viewport {
   position: relative;
   flex: 1;
   min-height: 180px;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid var(--glass-rim);
-  background-color: var(--stage-bg);
-  background-image:
-    radial-gradient(circle at 50% 42%, var(--stage-bloom) 0%, transparent 72%),
-    var(--lg-sub-fill);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), inset 0 -1px 2px rgba(255, 255, 255, 0.20);
+  border: none !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
 }
 
 .three-bg-layer,
@@ -932,17 +930,17 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
 .chat-scroll {
   flex: 1;
   min-height: 0;
-  background: var(--lg-sub-fill);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid var(--glass-rim);
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
   border-radius: 14px;
   padding: 12px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: none !important;
 }
 
 .chat-scroll::-webkit-scrollbar,
@@ -1230,12 +1228,12 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
 .mic-bar { width: 3.5px; height: 5px; border-radius: 4px; background: var(--accent); transition: height 0.06s ease; }
 .live-voice-controls { display: flex; align-items: center; gap: 6px; }
 
-/* Dual Input Bar & 8-Line Message Input Box */
+/* Dual Input Bar Wrapper Card (Transparent: 8-line textarea & action buttons float over open background) */
 .input-bar {
-  background: var(--lg-sub-fill);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid var(--glass-rim);
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
   border-radius: 14px;
   padding: 8px 9px;
   display: flex;
@@ -1243,7 +1241,7 @@ html[data-mood="partner"] .tuin-heart-loader { display: inline-flex; }
   align-items: stretch;
   gap: 7px;
   flex-shrink: 0;
-  box-shadow: var(--lg-shadow-card);
+  box-shadow: none !important;
 }
 
 .input-actions-row {
