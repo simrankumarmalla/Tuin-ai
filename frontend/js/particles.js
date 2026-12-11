@@ -64,10 +64,19 @@ if (container) {
   const points = new THREE.Points(geometry, material);
   scene.add(points);
 
+  const BASE_HEART_SCALE = 1.3;
+  let currentScale = BASE_HEART_SCALE;
   const clock = new THREE.Clock();
   let lastElapsed = 0;
   let curC0 = { r: 0.11, g: 0.31, b: 0.85 };
   let curC1 = { r: 0.23, g: 0.51, b: 0.96 };
+
+  window.TuinHeart = {
+    getBaseScale: () => BASE_HEART_SCALE,
+    getCurrentScale: () => currentScale,
+    getOpacity: () => material.opacity,
+    isSpeaking: () => container.classList.contains("is-speaking"),
+  };
 
   function animate() {
     requestAnimationFrame(animate);
@@ -80,6 +89,7 @@ if (container) {
     const isPartner = ds.mood === "partner";
     const isMorphing = ds.morphing === "true";
     const isUnlocking = ds.unlocking === "true";
+    const isHeartSpeaking = container.classList.contains("is-speaking");
 
     const lerpRate = isMorphing ? 1.15 : isUnlocking ? 4.8 : 9.0;
     const alpha = Math.min(1, 1 - Math.exp(-dt * lerpRate));
@@ -87,13 +97,21 @@ if (container) {
     const tgt0 = isLocked
       ? { r: 0.86, g: 0.15, b: 0.15 }
       : isPartner
-        ? { r: 0.86, g: 0.15, b: 0.47 }
-        : { r: 0.11, g: 0.31, b: 0.85 };
+        ? isHeartSpeaking
+          ? { r: 0.925, g: 0.282, b: 0.600 } // #EC4899 vibrant luminous rose-pink
+          : { r: 0.86, g: 0.15, b: 0.47 }
+        : isHeartSpeaking
+          ? { r: 0.231, g: 0.510, b: 0.965 } // #3B82F6 cool luminous blue
+          : { r: 0.11, g: 0.31, b: 0.85 };
     const tgt1 = isLocked
       ? { r: 0.94, g: 0.27, b: 0.27 }
       : isPartner
-        ? { r: 0.90, g: 0.58, b: 0.54 }
-        : { r: 0.23, g: 0.51, b: 0.96 };
+        ? isHeartSpeaking
+          ? { r: 0.957, g: 0.447, b: 0.714 } // #F472B6 glowing pink highlight
+          : { r: 0.90, g: 0.58, b: 0.54 }
+        : isHeartSpeaking
+          ? { r: 0.376, g: 0.647, b: 0.980 } // #60A5FA glowing azure highlight
+          : { r: 0.23, g: 0.51, b: 0.96 };
 
     curC0.r += (tgt0.r - curC0.r) * alpha;
     curC0.g += (tgt0.g - curC0.g) * alpha;
@@ -103,14 +121,22 @@ if (container) {
     curC1.b += (tgt1.b - curC1.b) * alpha;
 
     const rawAmp = window.tuinAudioLevel || 0;
-    const voiceAmp = rawAmp > 0.025 ? rawAmp : 0;
+    const voiceAmp = isHeartSpeaking ? Math.max(0.18, rawAmp) : rawAmp > 0.025 ? rawAmp : 0;
 
     points.rotation.y = time * 0.22;
     points.rotation.x = Math.sin(time * 0.35) * 0.05;
     camera.position.x = Math.sin(time * 0.25) * 2.0;
     camera.position.y = Math.cos(time * 0.20) * 1.1;
     camera.lookAt(0, 0, 0);
-    material.opacity = 0.64 + Math.min(0.24, voiceAmp * 0.28);
+
+    const tgtScale = BASE_HEART_SCALE * (isHeartSpeaking ? 1.0 + voiceAmp * 0.08 : 1.0);
+    currentScale += (tgtScale - currentScale) * Math.min(1, dt * 10);
+    points.scale.setScalar(currentScale);
+
+    const tgtOpacity = isHeartSpeaking ? Math.min(1, 0.90 + voiceAmp * 0.10) : 0.64;
+    const tgtSize = isHeartSpeaking ? 0.68 + voiceAmp * 0.18 : 0.56;
+    material.opacity += (tgtOpacity - material.opacity) * Math.min(1, dt * 8);
+    material.size += (tgtSize - material.size) * Math.min(1, dt * 8);
 
     const posArr = geometry.attributes.position.array;
     const colArr = geometry.attributes.color.array;

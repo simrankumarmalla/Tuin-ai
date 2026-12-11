@@ -70,6 +70,7 @@
     pause: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
     play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
     stop: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`,
+    sendArrow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>`,
     volumeOn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
     volumeOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>`,
     trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
@@ -98,6 +99,7 @@
   const attachThumb = $("attachThumb");
   const attachChipName = $("attachChipName");
   const btnRemoveAttach = $("btnRemoveAttach");
+  const threeHeartBgEl = $("threeHeartBg");
 
   // Live Voice Dock & Dual Visualizer
   const micPopup = $("micPopup");
@@ -191,6 +193,11 @@
       name: "Send Message",
       desc: "Sends your typed message and any attached file to Tuin.",
       shortcut: "Shortcut: Enter",
+    },
+    stopResponse: {
+      name: "Stop",
+      desc: "Immediately stops Tuin's current response and voice playback.",
+      shortcut: "Shortcut: Esc",
     },
     removeAttach: {
       name: "Remove File",
@@ -412,6 +419,9 @@
   let currentMood = "study";
   let isMuted = false;
   let thinkingCount = 0;
+  let isSpeakingState = false;
+  let isVoicePlaybackActive = false;
+  let responseEpoch = 0;
   let attachedFile = null;
 
   // Serial Turn Queue (guarantees typed & voice messages never collide)
@@ -449,6 +459,7 @@
   let speakingWatchdogTimer = null;
   let listeningWatchdogTimer = null;
   let activeTurnAbortController = null;
+  const activeSpeakAbortControllers = new Set();
   let recognitionRef = null;
 
   function getWatchdogMs() {
@@ -526,10 +537,94 @@
     turnQueueTail = Promise.resolve();
   }
 
-  async function authFetchWithTimeout(url, options = {}, timeoutMs = getWatchdogMs(), { trackAsTurn = true } = {}) {
+  function isResponseBusy() {
+    return thinkingCount > 0 || isSpeakingState || (isVoicePlaybackActive && !isSpeechPaused);
+  }
+
+  function syncComposerState() {
+    const busy = isResponseBusy();
+    if (entryMsg) {
+      entryMsg.disabled = busy;
+      entryMsg.classList.toggle("is-disabled", busy);
+      entryMsg.setAttribute("aria-disabled", busy ? "true" : "false");
+    }
+    if (btnSend) {
+      btnSend.dataset.mode = busy ? "stop" : "send";
+      btnSend.dataset.tip = busy ? "stopResponse" : "send";
+      btnSend.setAttribute("aria-label", busy ? "Stop response" : "Send Message");
+      btnSend.classList.toggle("is-stop-mode", busy);
+      const nextIconKey = busy ? "stop" : "send";
+      if (btnSend.dataset.iconKey !== nextIconKey) {
+        btnSend.innerHTML = busy ? SVG_ICONS.stop : SVG_ICONS.sendArrow;
+        btnSend.dataset.iconKey = nextIconKey;
+      }
+      if (activeHoverTarget === btnSend && hoverPillName) {
+        hoverPillName.textContent = busy ? BUTTON_META.stopResponse.name : BUTTON_META.send.name;
+      }
+    }
+  }
+
+  function setSpeakingActiveState(active) {
+    isSpeakingState = Boolean(active);
+    window.tuinAvatar?.setSpeaking(isSpeakingState);
+    if (threeHeartBgEl) {
+      threeHeartBgEl.classList.toggle("is-speaking", isSpeakingState);
+      if (!isSpeakingState) {
+        threeHeartBgEl.style.removeProperty("--heart-audio-pulse");
+      }
+    }
+    const stageEl = $("stageViewport");
+    if (stageEl) {
+      stageEl.classList.toggle("is-speaking", isSpeakingState);
+    }
+    syncComposerState();
+  }
+
+  function createUserStopError() {
+    const err = createAbortError("Stopped by user");
+    err.userInterrupted = true;
+    return err;
+  }
+
+  function stopAllResponseActivity({ focusInput = true } = {}) {
+    responseEpoch += 1;
+    if (activeTurnAbortController) {
+      try {
+        activeTurnAbortController.abort(createUserStopError());
+      } catch {}
+      activeTurnAbortController = null;
+    }
+    for (const ctrl of Array.from(activeSpeakAbortControllers)) {
+      try {
+        ctrl.abort(createUserStopError());
+      } catch {}
+    }
+    activeSpeakAbortControllers.clear();
+
+    clearThinkingWatchdog();
+    thinkingCount = 0;
+    thinkingBar.classList.add("hidden");
+    window.tuinAvatar?.setThinking(false);
+
+    isVoicePlaybackActive = false;
+    isProcessingVoiceTurn = false;
+    clearListeningWatchdog();
+    resetTurnQueue();
+    stopSpeaking();
+    syncComposerState();
+
+    if (focusInput && entryMsg && !entryMsg.disabled) {
+      try { entryMsg.focus(); } catch {}
+    }
+  }
+
+  async function authFetchWithTimeout(url, options = {}, timeoutMs = getWatchdogMs(), { trackAsTurn = true, trackAsSpeak = false } = {}) {
     const controller = new AbortController();
     if (trackAsTurn) {
       activeTurnAbortController = controller;
+    }
+    if (trackAsSpeak) {
+      activeSpeakAbortControllers.add(controller);
     }
     const timer = setTimeout(() => controller.abort(createAbortError("Request timed out")), timeoutMs);
     try {
@@ -537,6 +632,7 @@
     } finally {
       clearTimeout(timer);
       if (trackAsTurn && activeTurnAbortController === controller) activeTurnAbortController = null;
+      if (trackAsSpeak) activeSpeakAbortControllers.delete(controller);
     }
   }
 
@@ -930,6 +1026,7 @@
     const show = thinkingCount > 0;
     thinkingBar.classList.toggle("hidden", !show);
     window.tuinAvatar?.setThinking(show);
+    syncComposerState();
     if (show) {
       setTuinStatus("Thinking...");
       clearThinkingWatchdog();
@@ -945,6 +1042,7 @@
           }
           resetTurnQueue();
           isProcessingVoiceTurn = false;
+          syncComposerState();
           setTuinStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
         }
       }, getWatchdogMs());
@@ -1007,6 +1105,7 @@
     speechEpoch += 1;
     clearSpeakingWatchdog();
     speechSimActive = false;
+    isVoicePlaybackActive = false;
     audioUsesAnalyser = false;
     isSpeechPaused = false;
     pausedAudioTime = 0;
@@ -1030,7 +1129,7 @@
     } catch {}
     window.TuinLipSync?.stop();
     window.tuinAudioLevel = 0;
-    window.tuinAvatar?.setSpeaking(false);
+    setSpeakingActiveState(false);
     updateSpeakControlUi("idle");
     if (activeSpeechResolve) {
       const done = activeSpeechResolve;
@@ -1053,7 +1152,7 @@
         currentAudio.pause();
         window.TuinLipSync?.stop();
         window.tuinAudioLevel = 0;
-        window.tuinAvatar?.setSpeaking(false);
+        setSpeakingActiveState(false);
         setTuinStatus("Speech Paused");
         updateSpeakControlUi("paused");
         return;
@@ -1069,7 +1168,7 @@
         try { window.speechSynthesis.pause(); } catch {}
         window.TuinLipSync?.stop();
         window.tuinAudioLevel = 0;
-        window.tuinAvatar?.setSpeaking(false);
+        setSpeakingActiveState(false);
         setTuinStatus("Speech Paused");
         updateSpeakControlUi("paused");
       }
@@ -1087,7 +1186,7 @@
       setTuinStatus("Speaking");
       updateSpeakControlUi("playing");
       window.TuinLipSync?.startUtterance(activeSpokenText || activeCaptionWords.join(" "));
-      window.tuinAvatar?.setSpeaking(true);
+      setSpeakingActiveState(true);
       armSpeakingWatchdog();
       currentAudio.play().then(() => {
         requestAnimationFrame(pumpAnalyser);
@@ -1103,7 +1202,7 @@
       setTuinStatus("Speaking");
       updateSpeakControlUi("playing");
       window.TuinLipSync?.startUtterance(activeSpokenText || activeCaptionWords.join(" "));
-      window.tuinAvatar?.setSpeaking(true);
+      setSpeakingActiveState(true);
       armSpeakingWatchdog();
       const startedAt = performance.now();
       const pumpSim = (now) => {
@@ -1112,6 +1211,9 @@
         simSpeakLevel = Math.max(0.20, Math.min(0.70, 0.42 + 0.22 * Math.sin(t * 14.5) + 0.10 * Math.cos(t * 23.0)));
         const lip = window.TuinLipSync?.tick({ simSpeechLevel: simSpeakLevel });
         window.tuinAudioLevel = lip ? lip.audioLevel : simSpeakLevel;
+        if (threeHeartBgEl && isSpeakingState) {
+          threeHeartBgEl.style.setProperty("--heart-audio-pulse", (window.tuinAudioLevel * 0.055).toFixed(4));
+        }
         speechSimRaf = requestAnimationFrame(pumpSim);
       };
       speechSimRaf = requestAnimationFrame(pumpSim);
@@ -1123,7 +1225,7 @@
     if (!currentAudio || currentAudio.paused || currentAudio.ended) {
       window.TuinLipSync?.stop();
       window.tuinAudioLevel = 0;
-      window.tuinAvatar?.setSpeaking(false);
+      setSpeakingActiveState(false);
       return;
     }
     if (window.TuinLipSync) {
@@ -1148,6 +1250,9 @@
       }
       const rms = Math.sqrt(sum / dataArray.length);
       window.tuinAudioLevel = rms < 0.012 ? 0 : Math.min(1, Math.pow((rms - 0.012) * 4.8, 0.72));
+    }
+    if (threeHeartBgEl && isSpeakingState) {
+      threeHeartBgEl.style.setProperty("--heart-audio-pulse", ((window.tuinAudioLevel || 0) * 0.055).toFixed(4));
     }
     if (currentAudio.duration > 0 && activeCaptionWords.length > 0) {
       const prog = Math.min(1, currentAudio.currentTime / currentAudio.duration);
@@ -1177,7 +1282,7 @@
           body: JSON.stringify({ text: sentenceText }),
         },
         getSpeakTimeoutMs(),
-        { trackAsTurn: false }
+        { trackAsTurn: false, trackAsSpeak: true }
       );
       if (expectedEpoch !== speechEpoch) return null;
       if (res.ok && res.headers.get("Content-Type")?.includes("audio")) {
@@ -1208,7 +1313,7 @@
           setTuinStatus("Speaking");
           updateSpeakControlUi("playing");
           window.TuinLipSync?.startUtterance(text);
-          window.tuinAvatar?.setSpeaking(true);
+          setSpeakingActiveState(true);
           armSpeakingWatchdog();
           const startedAt = performance.now();
           const pumpSim = (now) => {
@@ -1217,6 +1322,9 @@
             simSpeakLevel = Math.max(0.20, Math.min(0.70, 0.42 + 0.22 * Math.sin(t * 14.5) + 0.10 * Math.cos(t * 23.0)));
             const lip = window.TuinLipSync?.tick({ simSpeechLevel: simSpeakLevel });
             window.tuinAudioLevel = lip ? lip.audioLevel : simSpeakLevel;
+            if (threeHeartBgEl && isSpeakingState) {
+              threeHeartBgEl.style.setProperty("--heart-audio-pulse", (window.tuinAudioLevel * 0.055).toFixed(4));
+            }
             speechSimRaf = requestAnimationFrame(pumpSim);
           };
           speechSimRaf = requestAnimationFrame(pumpSim);
@@ -1231,7 +1339,7 @@
           if (isSpeechPaused) {
             window.TuinLipSync?.stop();
             window.tuinAudioLevel = 0;
-            window.tuinAvatar?.setSpeaking(false);
+            setSpeakingActiveState(false);
           } else {
             stopSpeaking();
           }
@@ -1261,6 +1369,8 @@
     if (isMuted || !text) return;
     stopSpeaking();
     const myEpoch = speechEpoch;
+    isVoicePlaybackActive = true;
+    syncComposerState();
 
     activeSpokenText = String(text || "").trim();
     activeCaptionWords = activeSpokenText.split(/\s+/).filter(Boolean);
@@ -1270,59 +1380,67 @@
       ? remainingSentences.map((s) => String(s || "").trim()).filter(Boolean)
       : [];
 
-    if (audioBase64) {
-      const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(audioMime))
-        ? audioMime
-        : "audio/wav";
-      const objUrl = base64ToBlobUrl(audioBase64, mime);
-      activeAudioBlobUrl = objUrl;
+    try {
+      if (audioBase64) {
+        const mime = /^audio\/[a-z0-9.+-]+$/i.test(String(audioMime))
+          ? audioMime
+          : "audio/wav";
+        const objUrl = base64ToBlobUrl(audioBase64, mime);
+        activeAudioBlobUrl = objUrl;
 
-      // Immediately pre-fetch sentences 2..N in parallel while sentence 1 starts playing
-      const remainingTasks = extraSentences.map((s) => fetchSpeakBlobUrl(s, myEpoch));
-      await playAudioUrl(objUrl, null, text, myEpoch, {
-        isFinalInQueue: remainingTasks.length === 0,
-      });
-
-      for (let i = 0; i < remainingTasks.length; i++) {
-        if (myEpoch !== speechEpoch) return;
-        const nextUrl = await remainingTasks[i];
-        if (myEpoch !== speechEpoch) return;
-        if (!nextUrl) {
-          await speakWithBrowserTts(extraSentences.slice(i).join(" "), myEpoch);
-          return;
-        }
-        activeAudioBlobUrl = nextUrl;
-        await playAudioUrl(nextUrl, null, extraSentences[i], myEpoch, {
-          isFinalInQueue: i === remainingTasks.length - 1,
+        // Immediately pre-fetch sentences 2..N in parallel while sentence 1 starts playing
+        const remainingTasks = extraSentences.map((s) => fetchSpeakBlobUrl(s, myEpoch));
+        await playAudioUrl(objUrl, null, text, myEpoch, {
+          isFinalInQueue: remainingTasks.length === 0,
         });
-      }
-      return;
-    }
 
-    if (myEpoch !== speechEpoch) return;
-
-    if (!serverTtsFallback) {
-      const sentences = splitClientSentences(text);
-      if (sentences.length > 0) {
-        const chunkTasks = sentences.map((s) => fetchSpeakBlobUrl(s, myEpoch));
-        for (let i = 0; i < chunkTasks.length; i++) {
+        for (let i = 0; i < remainingTasks.length; i++) {
           if (myEpoch !== speechEpoch) return;
-          const url = await chunkTasks[i];
+          const nextUrl = await remainingTasks[i];
           if (myEpoch !== speechEpoch) return;
-          if (!url) {
-            await speakWithBrowserTts(sentences.slice(i).join(" "), myEpoch);
+          if (!nextUrl) {
+            await speakWithBrowserTts(extraSentences.slice(i).join(" "), myEpoch);
             return;
           }
-          activeAudioBlobUrl = url;
-          await playAudioUrl(url, null, sentences[i], myEpoch, {
-            isFinalInQueue: i === chunkTasks.length - 1,
+          activeAudioBlobUrl = nextUrl;
+          await playAudioUrl(nextUrl, null, extraSentences[i], myEpoch, {
+            isFinalInQueue: i === remainingTasks.length - 1,
           });
         }
         return;
       }
-    }
 
-    await speakWithBrowserTts(text, myEpoch);
+      if (myEpoch !== speechEpoch) return;
+
+      if (!serverTtsFallback) {
+        const sentences = splitClientSentences(text);
+        if (sentences.length > 0) {
+          const chunkTasks = sentences.map((s) => fetchSpeakBlobUrl(s, myEpoch));
+          for (let i = 0; i < chunkTasks.length; i++) {
+            if (myEpoch !== speechEpoch) return;
+            const url = await chunkTasks[i];
+            if (myEpoch !== speechEpoch) return;
+            if (!url) {
+              await speakWithBrowserTts(sentences.slice(i).join(" "), myEpoch);
+              return;
+            }
+            activeAudioBlobUrl = url;
+            await playAudioUrl(url, null, sentences[i], myEpoch, {
+              isFinalInQueue: i === chunkTasks.length - 1,
+            });
+          }
+          return;
+        }
+      }
+
+      await speakWithBrowserTts(text, myEpoch);
+    } finally {
+      if (myEpoch === speechEpoch && !isSpeechPaused) {
+        isVoicePlaybackActive = false;
+        setSpeakingActiveState(false);
+      }
+      syncComposerState();
+    }
   }
 
   async function playAudioUrl(
@@ -1392,7 +1510,7 @@
         revokeActiveBlobUrl();
         window.TuinLipSync?.stop();
         window.tuinAudioLevel = 0;
-        window.tuinAvatar?.setSpeaking(false);
+        setSpeakingActiveState(false);
         if (activeSpeechResolve === resolve) {
           activeSpeechResolve = null;
           try { resolve(); } catch {}
@@ -1417,7 +1535,7 @@
         setTuinStatus("Speaking");
         updateSpeakControlUi("playing");
         window.TuinLipSync?.startUtterance(activeSpokenText);
-        window.tuinAvatar?.setSpeaking(true);
+        setSpeakingActiveState(true);
         armSpeakingWatchdog();
         requestAnimationFrame(pumpAnalyser);
       };
@@ -1427,7 +1545,7 @@
           lastAudioEvent = `onpause:t=${audio.currentTime}`;
           window.TuinLipSync?.stop();
           window.tuinAudioLevel = 0;
-          window.tuinAvatar?.setSpeaking(false);
+          setSpeakingActiveState(false);
         }
       };
       audio.onended = () => {
@@ -1517,6 +1635,7 @@
   }
 
   function sendPrompt(overrideText = null) {
+    if (isResponseBusy() || entryMsg.disabled) return;
     ensureAudioUnlocked();
     stopSpeaking();
     const rawText = overrideText !== null ? overrideText : entryMsg.value.trim();
@@ -1533,7 +1652,12 @@
     const display = att ? `${userText}\n[Attached: ${att.name}]` : userText;
     addChatBubble("Tuin's Sweetheart Simran", display, false, null, null, { mode: turnMood });
 
+    const myTurnEpoch = responseEpoch;
     enqueueTurn(async () => {
+      if (myTurnEpoch !== responseEpoch) {
+        syncComposerState();
+        return;
+      }
       pushThinking(1);
       let thinkingReleased = false;
       const releaseThinking = () => {
@@ -1555,9 +1679,10 @@
         }, getWatchdogMs());
         const data = await res.json();
         releaseThinking();
+        if (myTurnEpoch !== responseEpoch) return;
         const reply = data.reply || "I am right here with you, jaan.";
         addChatBubble("TUIN", reply, true, null, null, { mode: turnMood });
-        if (!isMuted && turnMood === currentMood) {
+        if (!isMuted && turnMood === currentMood && myTurnEpoch === responseEpoch) {
           await playVoiceReply(
             reply,
             data.audioBase64 || null,
@@ -1570,6 +1695,9 @@
         }
       } catch (err) {
         releaseThinking();
+        if (err?.userInterrupted || myTurnEpoch !== responseEpoch) {
+          return;
+        }
         const msg = isTimeoutOrAbortError(err)
           ? "Response took too long, jaan. Ready for your next message!"
           : `Something went wrong: ${err.message}`;
@@ -1577,6 +1705,10 @@
         setTuinStatus(handsFreeActive ? "Listening" : "Online");
       } finally {
         releaseThinking();
+        if (myTurnEpoch === responseEpoch && !isSpeakingState) {
+          isVoicePlaybackActive = false;
+        }
+        syncComposerState();
       }
     });
   }
@@ -1624,6 +1756,10 @@
 
   btnSend.addEventListener("click", () => {
     ensureAudioUnlocked();
+    if (btnSend.dataset.mode === "stop" || isResponseBusy()) {
+      stopAllResponseActivity({ focusInput: true });
+      return;
+    }
     if (entryMsg.value.trim() || attachedFile) {
       sendPrompt();
     } else {
@@ -1633,11 +1769,16 @@
   entryMsg.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
+      if (isResponseBusy() || entryMsg.disabled) return;
       ensureAudioUnlocked();
       sendPrompt();
     }
   });
   entryMsg.addEventListener("paste", (e) => {
+    if (isResponseBusy() || entryMsg.disabled) {
+      e.preventDefault();
+      return;
+    }
     const cd = e.clipboardData;
     if (!cd) return;
 
@@ -1860,7 +2001,12 @@
     const turnMood = currentMood;
     setDockState("calibrating", "Processing voice...", "Checking clarity; you can still type below anytime");
 
+    const myTurnEpoch = responseEpoch;
     enqueueTurn(async () => {
+      if (myTurnEpoch !== responseEpoch) {
+        syncComposerState();
+        return;
+      }
       pushThinking(1);
       let thinkingReleased = false;
       const releaseThinking = () => {
@@ -1883,6 +2029,7 @@
         }, getWatchdogMs());
         const data = await res.json();
         releaseThinking();
+        if (myTurnEpoch !== responseEpoch) return;
 
         if (data.silence && !forceSend) {
           return;
@@ -1893,7 +2040,7 @@
         const reply = data.reply || "I am right here with you, jaan.";
         addChatBubble("TUIN", reply, true, null, null, { mode: turnMood });
 
-        if (!isMuted && turnMood === currentMood) {
+        if (!isMuted && turnMood === currentMood && myTurnEpoch === responseEpoch) {
           setDockState("speaking", "Tuin is speaking", "Speak clearly anytime to interrupt, or just listen");
           await playVoiceReply(
             reply,
@@ -1905,6 +2052,9 @@
         }
       } catch (err) {
         releaseThinking();
+        if (err?.userInterrupted || myTurnEpoch !== responseEpoch) {
+          return;
+        }
         const msg = isTimeoutOrAbortError(err)
           ? "Voice link timed out, jaan. Listening again!"
           : `Voice chat notice: ${err.message}`;
@@ -1913,6 +2063,10 @@
         releaseThinking();
         clearListeningWatchdog();
         isProcessingVoiceTurn = false;
+        if (myTurnEpoch === responseEpoch && !isSpeakingState) {
+          isVoicePlaybackActive = false;
+        }
+        syncComposerState();
         if (handsFreeActive && !micPausedByUser) {
           setTimeout(() => {
             if (handsFreeActive && !micPausedByUser && !currentAudio && !isProcessingVoiceTurn) {
@@ -3623,7 +3777,11 @@
       closeFaceEnrollModal();
       closeModal("quickAppsModal");
       closeModal("settingsModal");
-      stopSpeaking();
+      if (isResponseBusy()) {
+        stopAllResponseActivity({ focusInput: false });
+      } else {
+        stopSpeaking();
+      }
     }
   });
 
@@ -3894,11 +4052,17 @@
         mood: currentMood,
         thinkingCount,
         isThinking: thinkingCount > 0,
-        isSpeaking: Boolean((currentAudio && !currentAudio.paused && !currentAudio.ended) || speechSimActive),
+        isSpeaking: Boolean(isSpeakingState || (currentAudio && !currentAudio.paused && !currentAudio.ended) || speechSimActive),
+        isSpeakingState,
+        isVoicePlaybackActive,
         isSpeechPaused,
         pausedAudioTime,
         pausedSpeechMode,
         isListening: handsFreeActive,
+        inputDisabled: Boolean(entryMsg?.disabled),
+        sendButtonMode: btnSend?.dataset?.mode || "send",
+        sendButtonLabel: btnSend?.getAttribute("aria-label") || "",
+        heartIsSpeaking: Boolean(threeHeartBgEl?.classList?.contains("is-speaking")),
         studyCount: modeChats.study.length,
         partnerCount: modeChats.partner.length,
         blobRevokeCount,
@@ -3913,6 +4077,9 @@
       return attachedFile;
     },
     pushThinking,
+    setSpeakingActiveState,
+    stopAllResponseActivity,
+    syncComposerState,
     playVoiceReply,
     pauseOrResumeSpeaking,
     stopSpeaking,
