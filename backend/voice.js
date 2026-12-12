@@ -7,6 +7,15 @@ const path = require("path");
 const _activeChildProcs = new Set();
 let _isSpeakingNow = false;
 
+const FALLBACK_VOICE_ENGINE = "Windows SAPI / Browser Speech Fallback";
+const ELEVENLABS_VOICE_ENGINE = "ElevenLabs Streaming Voice";
+const DEFAULT_ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"; // Sarah (female, soft pre-made)
+const DEFAULT_ELEVENLABS_MODEL_ID = "eleven_multilingual_v2";
+const ELEVENLABS_OUTPUT_FORMAT = "mp3_44100_128";
+
+let _lastTtsFailed = false;
+let _isMuted = false;
+
 function execFileTracked(cmd, args, opts = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile(cmd, args, { windowsHide: true, ...opts }, (err, stdout, stderr) => {
@@ -34,23 +43,75 @@ function isSpeakingNow() {
   return _isSpeakingNow;
 }
 
-const FALLBACK_VOICE_ENGINE = "Windows SAPI / Browser Speech Fallback";
-const SARVAM_VOICE_ENGINE = "Sarvam AI Cloned Voice";
-let _lastSarvamFailed = false;
-let _isMuted = false;
+function getElevenLabsApiKey() {
+  return String(process.env.ELEVENLABS_API_KEY || "").trim();
+}
 
-function hasValidSarvamConfig() {
-  return (
-    String(process.env.TUIN_TTS_PROVIDER || "sarvam").trim().toLowerCase() === "sarvam" &&
-    Boolean(String(process.env.SARVAM_API_KEY || "").trim()) &&
-    Boolean(String(process.env.TUIN_VOICE_ID || "").trim())
-  );
+function getElevenLabsVoiceId() {
+  return String(process.env.ELEVENLABS_VOICE_ID || "").trim() || DEFAULT_ELEVENLABS_VOICE_ID;
+}
+
+function getElevenLabsModelId() {
+  return String(process.env.ELEVENLABS_MODEL_ID || "").trim() || DEFAULT_ELEVENLABS_MODEL_ID;
+}
+
+function createElevenLabsClient() {
+  const apiKey = getElevenLabsApiKey();
+  if (!apiKey) return null;
+  const { ElevenLabsClient } = require("@elevenlabs/elevenlabs-js");
+  const baseUrl = String(process.env.VANI_ELEVENLABS_BASE_URL || "").trim().replace(/\/+$/, "");
+  return new ElevenLabsClient({
+    apiKey,
+    ...(baseUrl ? { environment: baseUrl } : {}),
+  });
+}
+
+function getElevenLabsStreamUrl(voiceId) {
+  const baseUrl =
+    String(process.env.VANI_ELEVENLABS_BASE_URL || "").trim().replace(/\/+$/, "") ||
+    "https://api.elevenlabs.io";
+  return `${baseUrl}/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=${ELEVENLABS_OUTPUT_FORMAT}`;
+}
+
+function getElevenLabsTimeoutMs() {
+  const configured = parseInt(process.env.VANI_ELEVENLABS_TIMEOUT_MS || "", 10);
+  if (Number.isFinite(configured) && configured >= 50) {
+    return configured;
+  }
+  return 15000;
+}
+
+function getElevenLabsRetryDelayMs() {
+  const configured = parseInt(process.env.VANI_ELEVENLABS_RETRY_DELAY_MS || "", 10);
+  if (Number.isFinite(configured) && configured >= 0) {
+    return configured;
+  }
+  return 300;
+}
+
+function hasValidElevenLabsConfig() {
+  const provider = String(process.env.VANI_TTS_PROVIDER || "elevenlabs").trim().toLowerCase();
+  return provider === "elevenlabs" && Boolean(getElevenLabsApiKey()) && Boolean(getElevenLabsVoiceId());
+}
+
+function getValidatedElevenLabsConfig() {
+  const provider = String(process.env.VANI_TTS_PROVIDER || "elevenlabs").trim().toLowerCase();
+  if (provider !== "elevenlabs") {
+    return { ok: false, reason: `provider '${provider}' is disabled` };
+  }
+  const apiKey = getElevenLabsApiKey();
+  if (!apiKey) {
+    return { ok: false, reason: "ELEVENLABS_API_KEY is not configured" };
+  }
+  const voiceId = getElevenLabsVoiceId();
+  const modelId = getElevenLabsModelId();
+  return { ok: true, apiKey, voiceId, modelId };
 }
 
 function getActiveVoiceEngine() {
   if (_isMuted) return "Muted (Text Only)";
-  return !_lastSarvamFailed && hasValidSarvamConfig()
-    ? SARVAM_VOICE_ENGINE
+  return !_lastTtsFailed && hasValidElevenLabsConfig()
+    ? ELEVENLABS_VOICE_ENGINE
     : FALLBACK_VOICE_ENGINE;
 }
 
@@ -80,53 +141,32 @@ function cleanTextForSpeech(text) {
 }
 
 function fallbackToLocalSpeech(reason) {
-  console.warn(`[Voice] Sarvam AI TTS ${reason}; falling back to free local Windows TTS/browser speechSynthesis.`);
-  _lastSarvamFailed = true;
+  console.warn(`[Voice] ElevenLabs TTS ${reason}; falling back to free local Windows SAPI / browser speechSynthesis.`);
+  _lastTtsFailed = true;
   return { buffer: null, mime: null, engine: FALLBACK_VOICE_ENGINE };
 }
 
-function decodeSarvamAudio(payload) {
-  const rawAudio =
-    payload?.audio_b64 ||
-    (Array.isArray(payload?.audios) ? payload.audios[0] : payload?.audio);
-  if (typeof rawAudio !== "string" || !rawAudio.trim()) {
-    throw new Error("Sarvam AI response did not contain base64 audio.");
-  }
-
-  let encodedAudio = rawAudio.trim();
-  let mime = String(payload?.mime_type || payload?.mimeType || "").trim();
-  const dataUrlMatch = encodedAudio.match(/^data:([^;,]+);base64,([\s\S]*)$/i);
-  if (dataUrlMatch) {
-    mime = dataUrlMatch[1];
-    encodedAudio = dataUrlMatch[2];
-  }
-  encodedAudio = encodedAudio.replace(/\s+/g, "");
-  if (
-    !encodedAudio ||
-    !/^[A-Za-z0-9+/]*={0,2}$/.test(encodedAudio) ||
-    encodedAudio.length % 4 === 1
-  ) {
-    throw new Error("Sarvam AI returned invalid base64 audio.");
-  }
-
-  const buffer = Buffer.from(encodedAudio, "base64");
-  if (!buffer.length) {
-    throw new Error("Sarvam AI returned empty audio.");
-  }
-  if (!/^audio\/[a-z0-9.+-]+$/i.test(mime)) {
-    const isWave = buffer.length >= 12 &&
-      buffer.toString("ascii", 0, 4) === "RIFF" &&
-      buffer.toString("ascii", 8, 12) === "WAVE";
-    mime = isWave ? "audio/wav" : "audio/mpeg";
-  }
-  return { buffer, mime };
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function splitTextForSarvam(text, maxLen = 900) {
+function trimSpeechToSentenceBoundary(text, maxChars = 1600) {
+  const clean = String(text || "").trim();
+  if (clean.length <= maxChars) return clean;
+  const slice = clean.slice(0, maxChars);
+  const lastStop = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "));
+  if (lastStop > maxChars * 0.45) {
+    return slice.slice(0, lastStop + 1).trim();
+  }
+  const lastSpace = slice.lastIndexOf(" ");
+  return (lastSpace > 0 ? slice.slice(0, lastSpace) : slice).trim();
+}
+
+function splitTextForTts(text, maxLen = 650) {
   const clean = String(text || "").trim();
   if (!clean) return [];
   if (clean.length <= maxLen) return [clean];
-  const sentences = clean.split(/(?<=[.!?])\s+/);
+  const sentences = clean.split(/(?<=[.!?।])\s+/);
   const chunks = [];
   let cur = "";
   for (const s of sentences) {
@@ -153,83 +193,6 @@ function splitTextForSarvam(text, maxLen = 900) {
   return chunks;
 }
 
-function concatWavBuffers(buffers) {
-  if (buffers.length === 1) return buffers[0];
-  const pcmChunks = [];
-  let headerTemplate = null;
-  let dataChunkOffset = -1;
-  let gapBuffer = null;
-  for (let bIdx = 0; bIdx < buffers.length; bIdx++) {
-    const buf = buffers[bIdx];
-    const idx = buf.indexOf(Buffer.from("data", "ascii"), 12);
-    if (idx >= 12 && idx + 8 <= buf.length && buf.toString("ascii", 0, 4) === "RIFF") {
-      if (!headerTemplate) {
-        headerTemplate = Buffer.from(buf.subarray(0, idx + 8));
-        dataChunkOffset = idx;
-        const byteRate = buf.length >= 32 ? buf.readUInt32LE(28) : 0;
-        const blockAlign = Math.max(1, buf.length >= 34 ? buf.readUInt16LE(32) : 2);
-        if (byteRate > 0) {
-          const gapBytes = Math.floor((byteRate * 0.14) / blockAlign) * blockAlign;
-          if (gapBytes > 0) gapBuffer = Buffer.alloc(gapBytes);
-        }
-      } else if (gapBuffer) {
-        pcmChunks.push(gapBuffer);
-      }
-      const chunkLen = Math.min(buf.readUInt32LE(idx + 4), buf.length - (idx + 8));
-      pcmChunks.push(buf.subarray(idx + 8, idx + 8 + chunkLen));
-    } else {
-      return buffers[0];
-    }
-  }
-  const combinedPcm = Buffer.concat(pcmChunks);
-  const out = Buffer.concat([headerTemplate, combinedPcm]);
-  out.writeUInt32LE(out.length - 8, 4);
-  out.writeUInt32LE(combinedPcm.length, dataChunkOffset + 4);
-  return out;
-}
-
-function detectSarvamLanguageCode(text) {
-  const configured = String(process.env.SARVAM_LANGUAGE_CODE || "").trim();
-  if (configured) return configured;
-  return /[\u0900-\u097F]/.test(String(text || "")) ? "hi-IN" : "en-IN";
-}
-
-function sleepMs(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function trimSpeechToSentenceBoundary(text, maxChars = 1600) {
-  const clean = String(text || "").trim();
-  if (clean.length <= maxChars) return clean;
-  const slice = clean.slice(0, maxChars);
-  const lastStop = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "));
-  if (lastStop > maxChars * 0.45) {
-    return slice.slice(0, lastStop + 1).trim();
-  }
-  const lastSpace = slice.lastIndexOf(" ");
-  return (lastSpace > 0 ? slice.slice(0, lastSpace) : slice).trim();
-}
-
-function getSarvamCloneUrl() {
-  return String(process.env.TUIN_SARVAM_URL || "").trim() || "https://api.sarvam.ai/voices/clone";
-}
-
-function getSarvamTimeoutMs() {
-  const configured = parseInt(process.env.TUIN_SARVAM_TIMEOUT_MS || "", 10);
-  if (Number.isFinite(configured) && configured >= 50) {
-    return configured;
-  }
-  return 12000;
-}
-
-function getSarvamRetryDelayMs() {
-  const configured = parseInt(process.env.TUIN_SARVAM_RETRY_DELAY_MS || "", 10);
-  if (Number.isFinite(configured) && configured >= 0) {
-    return configured;
-  }
-  return 300;
-}
-
 function splitSentencesForSpeech(text, maxSentenceLen = 280) {
   const cleaned = trimSpeechToSentenceBoundary(cleanTextForSpeech(text), 1600);
   if (!cleaned) return [];
@@ -242,7 +205,7 @@ function splitSentencesForSpeech(text, maxSentenceLen = 280) {
     if (part.length <= maxSentenceLen) {
       sentences.push(part);
     } else {
-      for (const piece of splitTextForSarvam(part, maxSentenceLen)) {
+      for (const piece of splitTextForTts(part, maxSentenceLen)) {
         sentences.push(piece);
       }
     }
@@ -250,58 +213,59 @@ function splitSentencesForSpeech(text, maxSentenceLen = 280) {
   return sentences;
 }
 
-function isRetryableSarvamError(err) {
+function isRetryableElevenLabsError(err) {
   if (!err) return false;
-  if (err.status === 401 || err.status === 402 || err.status === 403 || err.status === 400) {
+  if (err.status === 401 || err.status === 402 || err.status === 403 || err.status === 400 || err.status === 404) {
     return false;
   }
   if (err.name === "TimeoutError" || err.name === "AbortError") return true;
-  if (err.status === 429 || err.status === 502 || err.status === 503 || err.status === 504 || err.status >= 500) {
+  if (err.status === 429 || err.status >= 500) {
     return true;
   }
   const msg = String(err.message || "").toLowerCase();
   return msg.includes("fetch failed") || msg.includes("econnreset") || msg.includes("socket") || msg.includes("etimedout");
 }
 
-async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
-  const maxAttempts = 2; // Initial try + 1 fast 300ms retry on transient/502/503/504/timeout errors
-  const sampleRate = String(process.env.TUIN_SARVAM_SAMPLE_RATE || "48000").trim() || "48000";
-  const pace = String(process.env.TUIN_SARVAM_PACE || "1.0").trim() || "1.0";
-  const endpoint = getSarvamCloneUrl();
+async function requestElevenLabsAudioBuffer(textChunk, apiKey, voiceId, modelId = DEFAULT_ELEVENLABS_MODEL_ID) {
+  const endpoint = getElevenLabsStreamUrl(voiceId);
+  const maxAttempts = 2; // Initial request + 1 fast 300ms retry on transient/timeout/429/5xx errors
   let lastErr = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const form = new FormData();
-    form.append("text", textChunk);
-    form.append("voice_id", voiceId);
-    form.append("language_code", detectSarvamLanguageCode(textChunk));
-    form.append("output_audio_codec", "wav");
-    form.append("speech_sample_rate", sampleRate);
-    form.append("pace", pace);
-    form.append("enable_vad", "true");
-    form.append("enable_text_normalization", "true");
     try {
-      // Omit Connection: close so Node's fetch HTTP/TLS keep-alive pool reuses connections across sentences
       const res = await fetch(endpoint, {
         method: "POST",
         headers: {
-          "api-subscription-key": apiKey,
+          "xi-api-key": apiKey,
+          "Content-Type": "application/json",
+          Accept: "audio/mpeg",
         },
-        body: form,
-        signal: AbortSignal.timeout(getSarvamTimeoutMs()),
+        body: JSON.stringify({
+          text: textChunk,
+          model_id: modelId,
+          voice_settings: {
+            stability: 0.45,
+            similarity_boost: 0.78,
+          },
+        }),
+        signal: AbortSignal.timeout(getElevenLabsTimeoutMs()),
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
-        const detail = errText ? `: ${errText.slice(0, 140)}` : "";
+        const detail = errText ? `: ${errText.slice(0, 160)}` : "";
         const err = new Error(`HTTP ${res.status}${detail}`);
         err.status = res.status;
         throw err;
       }
-      const payload = await res.json();
-      return decodeSarvamAudio(payload);
+      const arr = await res.arrayBuffer();
+      const buffer = Buffer.from(arr);
+      if (!buffer.length) {
+        throw new Error("ElevenLabs returned an empty audio stream.");
+      }
+      return { buffer, mime: "audio/mpeg" };
     } catch (err) {
       lastErr = err;
-      if (attempt < maxAttempts - 1 && isRetryableSarvamError(err)) {
-        await sleepMs(getSarvamRetryDelayMs());
+      if (attempt < maxAttempts - 1 && isRetryableElevenLabsError(err)) {
+        await sleepMs(getElevenLabsRetryDelayMs());
         continue;
       }
       throw err;
@@ -310,45 +274,46 @@ async function synthesizeSarvamChunk(textChunk, apiKey, voiceId) {
   throw lastErr;
 }
 
-function getValidatedSarvamConfig() {
-  const provider = String(process.env.TUIN_TTS_PROVIDER || "sarvam").trim().toLowerCase();
-  if (provider !== "sarvam") {
-    return { ok: false, reason: `provider '${provider}' is not supported` };
+async function synthesizeElevenLabsChunk(textChunk, apiKey, voiceId, modelId = DEFAULT_ELEVENLABS_MODEL_ID) {
+  try {
+    return await requestElevenLabsAudioBuffer(textChunk, apiKey, voiceId, modelId);
+  } catch (err) {
+    const canTryDefaultVoice =
+      process.env.VANI_DISABLE_VOICE_FALLBACK !== "1" &&
+      voiceId !== DEFAULT_ELEVENLABS_VOICE_ID &&
+      (err?.status === 400 || err?.status === 402 || err?.status === 404);
+    if (canTryDefaultVoice) {
+      console.warn(
+        `[Voice] Configured ELEVENLABS_VOICE_ID '${voiceId}' unavailable (${err.message}); retrying with default pre-made voice '${DEFAULT_ELEVENLABS_VOICE_ID}'.`
+      );
+      return requestElevenLabsAudioBuffer(textChunk, apiKey, DEFAULT_ELEVENLABS_VOICE_ID, modelId);
+    }
+    throw err;
   }
-  const apiKey = String(process.env.SARVAM_API_KEY || "").trim();
-  const voiceId = String(process.env.TUIN_VOICE_ID || "").trim();
-  if (!apiKey || !voiceId) {
-    const missing = [!apiKey && "SARVAM_API_KEY", !voiceId && "TUIN_VOICE_ID"].filter(Boolean).join(" and ");
-    return { ok: false, reason: `${missing} is not configured` };
-  }
-  return { ok: true, apiKey, voiceId };
 }
 
 async function synthesizeSpeech(text) {
   const sentences = splitSentencesForSpeech(text);
   if (!sentences.length) return { buffer: null, mime: null, engine: getActiveVoiceEngine() };
 
-  const cfg = getValidatedSarvamConfig();
+  const cfg = getValidatedElevenLabsConfig();
   if (!cfg.ok) {
     return fallbackToLocalSpeech(cfg.reason);
   }
 
   try {
     const parts = new Array(sentences.length);
-    let mime = "audio/wav";
-    // Bounded parallel synthesis across sentences (reuse keep-alive connections)
     for (let i = 0; i < sentences.length; i += 3) {
       const batch = sentences.slice(i, i + 3).map((chunk, offset) =>
-        synthesizeSarvamChunk(chunk, cfg.apiKey, cfg.voiceId).then((res) => {
+        synthesizeElevenLabsChunk(chunk, cfg.apiKey, cfg.voiceId, cfg.modelId).then((res) => {
           parts[i + offset] = res.buffer;
-          if (res.mime) mime = res.mime;
         })
       );
       await Promise.all(batch);
     }
-    const finalBuffer = mime === "audio/wav" ? concatWavBuffers(parts) : Buffer.concat(parts);
-    _lastSarvamFailed = false;
-    return { buffer: finalBuffer, mime, engine: SARVAM_VOICE_ENGINE };
+    const finalBuffer = Buffer.concat(parts);
+    _lastTtsFailed = false;
+    return { buffer: finalBuffer, mime: "audio/mpeg", engine: ELEVENLABS_VOICE_ENGINE };
   } catch (err) {
     const reason = err.name === "TimeoutError" || err.name === "AbortError"
       ? "request timed out"
@@ -359,7 +324,7 @@ async function synthesizeSpeech(text) {
 
 async function playTerminalAudioBuffer(buffer, mime) {
   const extension = mime === "audio/wav" ? "wav" : "mp3";
-  const tmpFile = path.join(os.tmpdir(), `tuin_term_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${extension}`);
+  const tmpFile = path.join(os.tmpdir(), `vani_term_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${extension}`);
   fs.writeFileSync(tmpFile, buffer);
   const escaped = tmpFile.replace(/'/g, "''");
   const psScript = [
@@ -394,16 +359,16 @@ async function speakToSpeakers(text) {
 
   _isSpeakingNow = true;
   try {
-    const cfg = getValidatedSarvamConfig();
+    const cfg = getValidatedElevenLabsConfig();
     if (!cfg.ok) {
       fallbackToLocalSpeech(cfg.reason);
       await playTerminalSapiFallback(sentences.join(" "));
       return;
     }
 
-    // Pipeline: fire synthesis tasks concurrently so sentence 1 plays as soon as ready while sentences 2..N pre-fetch
+    // Pipeline: fire sentence synthesis tasks concurrently so sentence 1 plays immediately while 2..N pre-fetch
     const sentenceTasks = sentences.map((sentence) =>
-      synthesizeSarvamChunk(sentence, cfg.apiKey, cfg.voiceId)
+      synthesizeElevenLabsChunk(sentence, cfg.apiKey, cfg.voiceId, cfg.modelId)
         .then((res) => ({ ok: true, res }))
         .catch((err) => ({ ok: false, err }))
     );
@@ -419,7 +384,7 @@ async function speakToSpeakers(text) {
         await playTerminalSapiFallback(sentences.slice(i).join(" "));
         break;
       }
-      _lastSarvamFailed = false;
+      _lastTtsFailed = false;
       await playTerminalAudioBuffer(outcome.res.buffer, outcome.res.mime);
     }
   } finally {
@@ -458,14 +423,20 @@ async function listenTerminalMic(timeoutSec = 10) {
 }
 
 module.exports = {
+  DEFAULT_ELEVENLABS_VOICE_ID,
+  DEFAULT_ELEVENLABS_MODEL_ID,
+  ELEVENLABS_VOICE_ENGINE,
+  FALLBACK_VOICE_ENGINE,
   getActiveVoiceEngine,
+  createElevenLabsClient,
+  getElevenLabsStreamUrl,
   setMuted,
   isMuted,
   isSpeakingNow,
   stopTerminalAudioAndMic,
   cleanTextForSpeech,
   splitSentencesForSpeech,
-  synthesizeSarvamChunk,
+  synthesizeElevenLabsChunk,
   synthesizeSpeech,
   speakToSpeakers,
   listenTerminalMic,

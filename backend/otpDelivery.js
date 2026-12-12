@@ -2,15 +2,15 @@ const net = require("net");
 const tls = require("tls");
 
 function getSmtpConfig() {
-  const user = String(process.env.TUIN_SMTP_USER || process.env.SMTP_USER || "").trim();
-  const pass = String(process.env.TUIN_SMTP_PASS || process.env.SMTP_PASS || "").trim();
+  const user = String(process.env.VANI_SMTP_USER || process.env.SMTP_USER || "").trim();
+  const pass = String(process.env.VANI_SMTP_PASS || process.env.SMTP_PASS || "").trim();
   const host = String(
-    process.env.TUIN_SMTP_HOST || process.env.SMTP_HOST || (user ? "smtp.gmail.com" : "")
+    process.env.VANI_SMTP_HOST || process.env.SMTP_HOST || (user ? "smtp.gmail.com" : "")
   ).trim();
-  const portRaw = String(process.env.TUIN_SMTP_PORT || process.env.SMTP_PORT || "465").trim();
+  const portRaw = String(process.env.VANI_SMTP_PORT || process.env.SMTP_PORT || "465").trim();
   const port = parseInt(portRaw, 10) || 465;
-  const from = String(process.env.TUIN_SMTP_FROM || process.env.SMTP_FROM || user).trim();
-  const modeRaw = String(process.env.TUIN_SMTP_SECURE || "").trim().toLowerCase();
+  const from = String(process.env.VANI_SMTP_FROM || process.env.SMTP_FROM || user).trim();
+  const modeRaw = String(process.env.VANI_SMTP_SECURE || "").trim().toLowerCase();
   const security =
     modeRaw === "plain" || modeRaw === "false"
       ? "plain"
@@ -26,8 +26,8 @@ function getSmtpConfig() {
 }
 
 function getSmsConfig() {
-  const webhookUrl = String(process.env.TUIN_SMS_WEBHOOK_URL || "").trim();
-  const apiKey = String(process.env.TUIN_SMS_API_KEY || "").trim();
+  const webhookUrl = String(process.env.VANI_SMS_WEBHOOK_URL || "").trim();
+  const apiKey = String(process.env.VANI_SMS_API_KEY || "").trim();
   return { webhookUrl, apiKey };
 }
 
@@ -150,7 +150,7 @@ function createSmtpSession(socket) {
 function connectSmtpSocket(cfg) {
   const isLocalHost = cfg.host === "127.0.0.1" || cfg.host === "localhost";
   const rejectUnauthorized = !(
-    isLocalHost && process.env.TUIN_SMTP_ALLOW_INSECURE_LOCALHOST === "1"
+    isLocalHost && process.env.VANI_SMTP_ALLOW_INSECURE_LOCALHOST === "1"
   );
 
   return new Promise((resolve, reject) => {
@@ -185,7 +185,7 @@ function connectSmtpSocket(cfg) {
 function upgradeToStartTls(plainSock, cfg) {
   const isLocalHost = cfg.host === "127.0.0.1" || cfg.host === "localhost";
   const rejectUnauthorized = !(
-    isLocalHost && process.env.TUIN_SMTP_ALLOW_INSECURE_LOCALHOST === "1"
+    isLocalHost && process.env.VANI_SMTP_ALLOW_INSECURE_LOCALHOST === "1"
   );
   return new Promise((resolve, reject) => {
     const tlsSock = tls.connect(
@@ -206,29 +206,29 @@ async function sendOtpEmail({ to, code, expiresMinutes = 5 }) {
     return {
       ok: false,
       gatewayNotConfigured: true,
-      error: "Email SMTP gateway is not configured in %LOCALAPPDATA%\\TuinAI\\.env.",
+      error: "Email SMTP gateway is not configured in %LOCALAPPDATA%\\VaniAI\\.env.",
     };
   }
 
   const spaced = formatSpacedCode(code);
   const plainBody =
-    `Your Tuin password reset code is: ${spaced} (expires in ${expiresMinutes} minutes).\r\n\r\n` +
+    `Your Vani password reset code is: ${spaced} (expires in ${expiresMinutes} minutes).\r\n\r\n` +
     `If you did not request this password reset, you can safely ignore this email.`;
   const htmlBody =
     `<div style="font-family:Arial,sans-serif;padding:18px;background:#1c0f19;color:#f9eff4;border-radius:12px;">` +
-    `<h2 style="color:#f4b6d0;margin:0 0 10px;">Tuin Password Reset Code</h2>` +
-    `<p style="margin:0 0 14px;">Your Tuin password reset code is:</p>` +
+    `<h2 style="color:#f4b6d0;margin:0 0 10px;">Vani Password Reset Code</h2>` +
+    `<p style="margin:0 0 14px;">Your Vani password reset code is:</p>` +
     `<div style="font-size:26px;font-weight:700;letter-spacing:4px;color:#ffffff;background:#d94682;display:inline-block;padding:10px 18px;border-radius:10px;">${spaced}</div>` +
     `<p style="margin:14px 0 0;color:#e9cada;font-size:13px;">Valid for ${expiresMinutes} minutes. Single-use only.</p>` +
     `</div>`;
 
-  const boundary = `tuin-otp-${Date.now().toString(16)}`;
+  const boundary = `vani-otp-${Date.now().toString(16)}`;
   const safeFrom = sanitizeHeaderValue(cfg.from);
   const safeTo = sanitizeHeaderValue(to);
   const rawMessage = [
-    `From: Tuin Security <${safeFrom}>`,
+    `From: Vani Security <${safeFrom}>`,
     `To: <${safeTo}>`,
-    `Subject: Your Tuin Password Reset Code`,
+    `Subject: Your Vani Password Reset Code`,
     `MIME-Version: 1.0`,
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
     ``,
@@ -299,12 +299,12 @@ async function sendOtpSms({ to, code, expiresMinutes = 5 }) {
     return {
       ok: false,
       gatewayNotConfigured: true,
-      error: "SMS webhook gateway is not configured in %LOCALAPPDATA%\\TuinAI\\.env.",
+      error: "SMS webhook gateway is not configured in %LOCALAPPDATA%\\VaniAI\\.env.",
     };
   }
 
   const cleanCode = String(code || "").trim();
-  const message = `Your Tuin password reset code is: ${cleanCode} (expires in ${expiresMinutes} minutes).`;
+  const message = `Your Vani password reset code is: ${cleanCode} (expires in ${expiresMinutes} minutes).`;
   const headers = { "Content-Type": "application/json" };
   let isFast2Sms = false;
   try {

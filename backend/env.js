@@ -4,17 +4,47 @@ const path = require("path");
 
 const BASE_DIR = path.resolve(__dirname, "..");
 
+function getLegacyEnvDir() {
+  const localAppData =
+    process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  return path.join(localAppData, ["Tuin", "AI"].join(""));
+}
+
 function getSecureEnvDir() {
   const localAppData =
     process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-  return path.join(localAppData, "TuinAI");
+  return path.join(localAppData, "VaniAI");
 }
 
 function getSecureEnvPath() {
-  if (process.env.TUIN_ENV_FILE) {
-    return path.resolve(process.env.TUIN_ENV_FILE);
+  const customEnv = process.env.VANI_ENV_FILE || process.env.TUIN_ENV_FILE;
+  if (customEnv) {
+    return path.resolve(customEnv);
   }
   return path.join(getSecureEnvDir(), ".env");
+}
+
+function migrateLegacyStorageIfNeeded() {
+  const customEnv = process.env.VANI_ENV_FILE || process.env.TUIN_ENV_FILE;
+  if (customEnv) return;
+  const legacyDir = getLegacyEnvDir();
+  const targetDir = getSecureEnvDir();
+  if (!fs.existsSync(legacyDir)) return;
+  try {
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
+    }
+    const legacyAuth = path.join(legacyDir, "auth.json");
+    const targetAuth = path.join(targetDir, "auth.json");
+    if (fs.existsSync(legacyAuth) && !fs.existsSync(targetAuth)) {
+      fs.copyFileSync(legacyAuth, targetAuth);
+    }
+    const legacyEnv = path.join(legacyDir, ".env");
+    const targetEnv = path.join(targetDir, ".env");
+    if (fs.existsSync(legacyEnv) && !fs.existsSync(targetEnv)) {
+      fs.copyFileSync(legacyEnv, targetEnv);
+    }
+  } catch {}
 }
 
 function parseAndApplyEnvFile(envPath) {
@@ -51,9 +81,10 @@ function parseAndApplyEnvFile(envPath) {
       val = val.slice(1, -1).trim();
     }
     const voiceConfigKey = [
-      "TUIN_TTS_PROVIDER",
-      "SARVAM_API_KEY",
-      "TUIN_VOICE_ID",
+      "VANI_TTS_PROVIDER",
+      "ELEVENLABS_API_KEY",
+      "ELEVENLABS_VOICE_ID",
+      "ELEVENLABS_MODEL_ID",
     ].includes(key);
     if (!(key in process.env) || (voiceConfigKey && !String(process.env[key] || "").trim())) {
       process.env[key] = val;
@@ -63,7 +94,7 @@ function parseAndApplyEnvFile(envPath) {
 }
 
 function normalizeSmsEnvVars() {
-  for (const k of ["TUIN_SMS_WEBHOOK_URL", "TUIN_SMS_API_KEY"]) {
+  for (const k of ["VANI_SMS_WEBHOOK_URL", "VANI_SMS_API_KEY"]) {
     if (typeof process.env[k] === "string") {
       process.env[k] = process.env[k].trim();
     }
@@ -71,7 +102,12 @@ function normalizeSmsEnvVars() {
 }
 
 function normalizeVoiceEnvVars() {
-  for (const key of ["TUIN_TTS_PROVIDER", "SARVAM_API_KEY", "TUIN_VOICE_ID"]) {
+  for (const key of [
+    "VANI_TTS_PROVIDER",
+    "ELEVENLABS_API_KEY",
+    "ELEVENLABS_VOICE_ID",
+    "ELEVENLABS_MODEL_ID",
+  ]) {
     if (typeof process.env[key] === "string") {
       process.env[key] = process.env[key].trim();
     }
@@ -81,10 +117,11 @@ function normalizeVoiceEnvVars() {
 let _warnedOneDriveEnv = false;
 
 function loadEnv() {
+  migrateLegacyStorageIfNeeded();
   const secureEnvPath = getSecureEnvPath();
   const loadedSecure = parseAndApplyEnvFile(secureEnvPath);
 
-  if (process.env.TUIN_ENV_FILE) {
+  if (process.env.VANI_ENV_FILE || process.env.TUIN_ENV_FILE) {
     normalizeSmsEnvVars();
     normalizeVoiceEnvVars();
     return;

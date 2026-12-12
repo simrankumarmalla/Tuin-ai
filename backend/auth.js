@@ -18,11 +18,11 @@ const OTP_MAX_ATTEMPTS = 3;
 const _pendingOtpByAuthPath = new Map();
 
 function getOtpTtlMs() {
-  return Math.max(50, parseInt(process.env.TUIN_OTP_TTL_MS || String(5 * 60 * 1000), 10) || 5 * 60 * 1000);
+  return Math.max(50, parseInt(process.env.VANI_OTP_TTL_MS || String(5 * 60 * 1000), 10) || 5 * 60 * 1000);
 }
 
 function getOtpCooldownMs() {
-  return Math.max(50, parseInt(process.env.TUIN_OTP_COOLDOWN_MS || String(60 * 1000), 10) || 60 * 1000);
+  return Math.max(50, parseInt(process.env.VANI_OTP_COOLDOWN_MS || String(60 * 1000), 10) || 60 * 1000);
 }
 
 function validateRecoveryEmail(raw) {
@@ -77,24 +77,24 @@ function resolveRecoveryContacts(record) {
   return { email, phone };
 }
 
-function getTuinAppDataDir() {
-  if (process.env.TUIN_AUTH_FILE) {
-    return path.dirname(path.resolve(process.env.TUIN_AUTH_FILE));
+function getVaniAppDataDir() {
+  if (process.env.VANI_AUTH_FILE) {
+    return path.dirname(path.resolve(process.env.VANI_AUTH_FILE));
   }
   const localAppData =
     process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-  return path.join(localAppData, "TuinAI");
+  return path.join(localAppData, "VaniAI");
 }
 
 function getAuthFilePath() {
-  if (process.env.TUIN_AUTH_FILE) {
-    return path.resolve(process.env.TUIN_AUTH_FILE);
+  if (process.env.VANI_AUTH_FILE) {
+    return path.resolve(process.env.VANI_AUTH_FILE);
   }
-  return path.join(getTuinAppDataDir(), "auth.json");
+  return path.join(getVaniAppDataDir(), "auth.json");
 }
 
 function ensureAuthDir() {
-  const dir = getTuinAppDataDir();
+  const dir = getVaniAppDataDir();
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
@@ -912,7 +912,7 @@ module.exports = {
   OTP_MAX_ATTEMPTS,
   FACE_DESCRIPTOR_LENGTH,
   DEFAULT_FACE_THRESHOLD,
-  getTuinAppDataDir,
+  getVaniAppDataDir,
   getAuthFilePath,
   isConfigured,
   isFaceEnrolled,

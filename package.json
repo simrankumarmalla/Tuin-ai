@@ -1,14 +1,18 @@
 {
-  "name": "tuin-ai",
+  "name": "vani-ai",
   "version": "2.0.0",
-  "description": "Tuin 💋 - AI Life Partner (Node.js + HTML/CSS/JS + Three.js)",
+  "description": "Vani - AI Life Partner (Node.js + HTML/CSS/JS + Three.js)",
   "main": "backend/cli.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/simrankumarmalla/Vani-ai.git"
+  },
   "scripts": {
     "start": "node backend/cli.js",
     "server": "node backend/server.js"
   },
   "license": "MIT",
   "dependencies": {
-    "sarvamai": "^1.1.23"
+    "@elevenlabs/elevenlabs-js": "^2.82.0"
   }
 }

@@ -92,7 +92,7 @@ if (container) {
   let curC0 = { r: 0.11, g: 0.31, b: 0.85 };
   let curC1 = { r: 0.23, g: 0.51, b: 0.96 };
 
-  window.TuinHeart = {
+  window.VaniHeart = {
     getBaseScale: () => BASE_HEART_SCALE,
     getCurrentScale: () => currentScale,
     getOpacity: () => material.opacity,
@@ -168,7 +168,7 @@ if (container) {
     curC1.g += (tgt1.g - curC1.g) * alpha;
     curC1.b += (tgt1.b - curC1.b) * alpha;
 
-    const rawAmp = window.tuinAudioLevel || 0;
+    const rawAmp = window.vaniAudioLevel || 0;
     const voiceAmp = isHeartSpeaking ? Math.max(0.18, rawAmp) : rawAmp > 0.025 ? rawAmp : 0;
 
     // Dead-center balanced alignment behind portrait (zero X/Y camera skew or asymmetric Y rotation)

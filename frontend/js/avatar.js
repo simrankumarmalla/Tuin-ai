@@ -21,7 +21,7 @@
   let blinkStart = 0;
   const BLINK_DURATION_MS = 320;
 
-  // Exact measured defaults from 4K assets/tuin_avatar.png (refined automatically via pixel scan on load)
+  // Exact measured defaults from 4K assets/vani_avatar.png (refined automatically via pixel scan on load)
   let eyeGeo = {
     l: { cx: 0.3743, cy: 0.3988, rx: 0.068, topY: 0.3768, botY: 0.4248, skinTop: 0.3578, skinBot: 0.3738 },
     r: { cx: 0.6177, cy: 0.3942, rx: 0.068, topY: 0.3722, botY: 0.4202, skinTop: 0.3532, skinBot: 0.3692 },
@@ -30,8 +30,8 @@
 
   let lastLipState = { openness: 0, upperLip: 0, lowerLip: 0, mid: 0, aa: 0, ee: 0, oo: 0, ff: 0, pp: 0 };
 
-  window.tuinAudioLevel = 0;
-  window.tuinAvatar = {
+  window.vaniAudioLevel = 0;
+  window.vaniAvatar = {
     setSpeaking(val) {
       isSpeaking = Boolean(val);
       canvas.classList.toggle("is-speaking", isSpeaking);
@@ -463,7 +463,7 @@
 
   const img = new Image();
   img.crossOrigin = "anonymous";
-  img.src = "/assets/tuin_avatar.png?v=20261206";
+  img.src = "/assets/vani_avatar.png?v=20261206";
   img.onload = () => {
     texW = img.naturalWidth || 2048;
     texH = img.naturalHeight || 2201;
@@ -499,9 +499,9 @@
     const haloDt = Math.min(0.1, Math.max(0.001, (now - lastHaloTime) / 1000));
     lastHaloTime = now;
 
-    let lip = { mid: 0, aa: 0, ee: 0, oo: 0, ff: 0, pp: 0, openness: 0, upperLip: 0, lowerLip: 0, audioLevel: window.tuinAudioLevel || 0 };
-    if (window.TuinLipSync) {
-      lip = isSpeaking ? window.TuinLipSync.state : window.TuinLipSync.tickIdle();
+    let lip = { mid: 0, aa: 0, ee: 0, oo: 0, ff: 0, pp: 0, openness: 0, upperLip: 0, lowerLip: 0, audioLevel: window.vaniAudioLevel || 0 };
+    if (window.VaniLipSync) {
+      lip = isSpeaking ? window.VaniLipSync.state : window.VaniLipSync.tickIdle();
     }
     lastLipState = {
       openness: lip.openness || 0,

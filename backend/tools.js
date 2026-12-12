@@ -165,7 +165,7 @@ function validateAllowedHttpsUrl(rawUrl) {
     return {
       ok: false,
       url: "",
-      error: `Domain '${parsed.hostname}' is outside the Tuin security allowlist`,
+      error: `Domain '${parsed.hostname}' is outside the Vani security allowlist`,
     };
   }
   return { ok: true, url: parsed.toString(), error: null };
@@ -179,7 +179,7 @@ async function openUrlInBrowser(rawUrl) {
   }
   const safeUrl = checked.url;
 
-  if (process.env.TUIN_TEST_DRY_LAUNCH === "1") {
+  if (process.env.VANI_TEST_DRY_LAUNCH === "1") {
     return { ok: true, url: safeUrl, method: "dry-run", error: null };
   }
 
@@ -198,8 +198,8 @@ async function openUrlInBrowser(rawUrl) {
   try {
     await execFileAsync(
       "powershell",
-      ["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process -FilePath $env:TUIN_TARGET_URL"],
-      { env: { ...process.env, TUIN_TARGET_URL: safeUrl }, windowsHide: true, timeout: 5000 }
+      ["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process -FilePath $env:VANI_TARGET_URL"],
+      { env: { ...process.env, VANI_TARGET_URL: safeUrl }, windowsHide: true, timeout: 5000 }
     );
     recordToolLog(`[BROWSER LAUNCH] ${safeUrl} (powershell) -> OK`);
     return { ok: true, url: safeUrl, method: "powershell", error: null };
@@ -241,7 +241,7 @@ async function openUrlInChromeOrBrowser(rawUrl) {
   ];
   for (const exe of chromeCandidates) {
     if (exe && fs.existsSync(exe)) {
-      if (process.env.TUIN_TEST_DRY_LAUNCH === "1") {
+      if (process.env.VANI_TEST_DRY_LAUNCH === "1") {
         return { ok: true, url: safeUrl, method: "chrome-dry", error: null };
       }
       spawn(exe, [safeUrl], { detached: true, stdio: "ignore", shell: false }).unref();
@@ -253,14 +253,14 @@ async function openUrlInChromeOrBrowser(rawUrl) {
 }
 
 function spawnExeDetached(exePath, args = []) {
-  if (process.env.TUIN_TEST_DRY_LAUNCH === "1") return true;
+  if (process.env.VANI_TEST_DRY_LAUNCH === "1") return true;
   spawn(exePath, args, { detached: true, stdio: "ignore", shell: false }).unref();
   return true;
 }
 
 function spawnAppsFolderAumid(aumid) {
   if (!ALLOWED_STORE_AUMIDS.has(aumid)) return false;
-  if (process.env.TUIN_TEST_DRY_LAUNCH === "1") return true;
+  if (process.env.VANI_TEST_DRY_LAUNCH === "1") return true;
   spawn("explorer.exe", [`shell:AppsFolder\\${aumid}`], {
     detached: true,
     stdio: "ignore",
@@ -270,7 +270,7 @@ function spawnAppsFolderAumid(aumid) {
 }
 
 async function resolveAndLaunchStoreApp({ aumids = [], pattern = "", protocolUri = "", fallbackWebUrl = "" } = {}) {
-  if (process.env.TUIN_TEST_DRY_LAUNCH === "1") {
+  if (process.env.VANI_TEST_DRY_LAUNCH === "1") {
     return aumids[0] ? "store" : protocolUri ? "protocol" : "web";
   }
 
@@ -284,9 +284,9 @@ async function resolveAndLaunchStoreApp({ aumids = [], pattern = "", protocolUri
             "-WindowStyle",
             "Hidden",
             "-Command",
-            "$match = Get-StartApps | Where-Object { $_.AppID -eq $env:TUIN_AUMID } | Select-Object -First 1; if ($match) { Write-Output $match.AppID }",
+            "$match = Get-StartApps | Where-Object { $_.AppID -eq $env:VANI_AUMID } | Select-Object -First 1; if ($match) { Write-Output $match.AppID }",
           ],
-          { env: { ...process.env, TUIN_AUMID: aumid }, windowsHide: true, timeout: 4500 }
+          { env: { ...process.env, VANI_AUMID: aumid }, windowsHide: true, timeout: 4500 }
         );
         const found = String(stdout || "").trim();
         if (found && ALLOWED_STORE_AUMIDS.has(found)) {
@@ -306,9 +306,9 @@ async function resolveAndLaunchStoreApp({ aumids = [], pattern = "", protocolUri
           "-WindowStyle",
           "Hidden",
           "-Command",
-          "$app = Get-StartApps | Where-Object { $_.Name -like $env:TUIN_APP_PAT } | Select-Object -First 1; if ($app) { Start-Process ('shell:AppsFolder\\' + $app.AppID); Write-Output 'OK_STORE' }",
+          "$app = Get-StartApps | Where-Object { $_.Name -like $env:VANI_APP_PAT } | Select-Object -First 1; if ($app) { Start-Process ('shell:AppsFolder\\' + $app.AppID); Write-Output 'OK_STORE' }",
         ],
-        { env: { ...process.env, TUIN_APP_PAT: pattern }, windowsHide: true, timeout: 4500 }
+        { env: { ...process.env, VANI_APP_PAT: pattern }, windowsHide: true, timeout: 4500 }
       );
       if (stdout && stdout.includes("OK_STORE")) {
         return "store";
@@ -320,8 +320,8 @@ async function resolveAndLaunchStoreApp({ aumids = [], pattern = "", protocolUri
     try {
       await execFileAsync(
         "powershell",
-        ["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process $env:TUIN_PROTO_URI"],
-        { env: { ...process.env, TUIN_PROTO_URI: protocolUri }, windowsHide: true, timeout: 3500 }
+        ["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process $env:VANI_PROTO_URI"],
+        { env: { ...process.env, VANI_PROTO_URI: protocolUri }, windowsHide: true, timeout: 3500 }
       );
       return "protocol";
     } catch {}
@@ -390,7 +390,7 @@ async function openAppDetailed(appName) {
           ? "Opening Spotify Web in your browser for you, meri jaan."
           : `Could not open Spotify Web: ${error}`;
       } else {
-        if (process.env.TUIN_TEST_DRY_LAUNCH !== "1") {
+        if (process.env.VANI_TEST_DRY_LAUNCH !== "1") {
           await execFileAsync(
             "powershell",
             [
@@ -705,7 +705,7 @@ async function openAppDetailed(appName) {
       normalizedApp = "blocked";
       ok = false;
       error = `App '${clean}' is not in the Quick Apps security allowlist`;
-      result = "Sorry jaan, that app or website is not in Tuin's approved Quick Apps security allowlist.";
+      result = "Sorry jaan, that app or website is not in Vani's approved Quick Apps security allowlist.";
     }
     recordToolLog(`[TOOL EXECUTED] open_app('${appName}' -> ${normalizedApp}${launchUrl ? `, ${launchUrl}` : ""}) -> ${result}`);
     return { ok, app: normalizedApp, url: launchUrl, message: result, error };
@@ -868,37 +868,37 @@ function parseSearchCommand(rawPrompt) {
   const browserToken = "(google\\s+chrome|chrome|microsoft\\s+edge|ms\\s*edge|msedge|edge|brave\\s+browser|brave|default\\s+browser|default)";
   const cleanQueryText = (q) => String(q || "").trim().replace(/[?\s]+$/, "").trim();
 
-  let m = text.match(new RegExp(`^(?:tuin[,:\\s]+)?use\\s+${browserToken}\\s+to\\s+search(?:\\s+for)?\\s+(.+)$`, "i"));
+  let m = text.match(new RegExp(`^(?:vani[,:\\s]+)?use\\s+${browserToken}\\s+to\\s+search(?:\\s+for)?\\s+(.+)$`, "i"));
   if (m) {
     const query = cleanQueryText(m[2]);
     if (query) return { matched: true, query, browser: normalizeSearchBrowser(m[1]) };
   }
 
-  m = text.match(new RegExp(`^(?:tuin[,:\\s]+)?search\\s+(?:on|in)\\s+${browserToken}\\s+(?:for\\s+)?(.+)$`, "i"));
+  m = text.match(new RegExp(`^(?:vani[,:\\s]+)?search\\s+(?:on|in)\\s+${browserToken}\\s+(?:for\\s+)?(.+)$`, "i"));
   if (m) {
     const query = cleanQueryText(m[2]);
     if (query) return { matched: true, query, browser: normalizeSearchBrowser(m[1]) };
   }
 
-  m = text.match(new RegExp(`^(?:tuin[,:\\s]+)?search(?:\\s+for)?\\s+(.+?)\\s+(?:on|in)\\s+${browserToken}[.?!]*$`, "i"));
+  m = text.match(new RegExp(`^(?:vani[,:\\s]+)?search(?:\\s+for)?\\s+(.+?)\\s+(?:on|in)\\s+${browserToken}[.?!]*$`, "i"));
   if (m) {
     const query = cleanQueryText(m[1]);
     if (query) return { matched: true, query, browser: normalizeSearchBrowser(m[2]) };
   }
 
-  m = text.match(new RegExp(`^(?:tuin[,:\\s]+)?google(?:\\s+for)?\\s+(.+?)\\s+(?:on|in)\\s+${browserToken}[.?!]*$`, "i"));
+  m = text.match(new RegExp(`^(?:vani[,:\\s]+)?google(?:\\s+for)?\\s+(.+?)\\s+(?:on|in)\\s+${browserToken}[.?!]*$`, "i"));
   if (m) {
     const query = cleanQueryText(m[1]);
     if (query) return { matched: true, query, browser: normalizeSearchBrowser(m[2]) };
   }
 
-  m = text.match(/^(?:tuin[,:\\s]+)?google(?:\\s+for)?\\s+(.+)$/i);
+  m = text.match(/^(?:vani[,:\\s]+)?google(?:\\s+for)?\\s+(.+)$/i);
   if (m) {
     const query = cleanQueryText(m[1]);
     if (query) return { matched: true, query, browser: "default" };
   }
 
-  m = text.match(/^(?:tuin[,:\s]+)?search(?:\s+for)?\s+(.+)$/i);
+  m = text.match(/^(?:vani[,:\s]+)?search(?:\s+for)?\s+(.+)$/i);
   if (m) {
     const query = cleanQueryText(m[1]);
     if (query) return { matched: true, query, browser: "default" };
@@ -939,7 +939,7 @@ async function webSearchDetailed(query, browser = "default") {
 
   const searchUrl = checked.url;
 
-  if (process.env.TUIN_TEST_DRY_LAUNCH === "1") {
+  if (process.env.VANI_TEST_DRY_LAUNCH === "1") {
     const dryMsg = `Searching for ${cleanQuery} in ${targetMeta.label}.`;
     recordToolLog(`[TOOL EXECUTED] web_search('${cleanQuery}', '${normalizedBrowser}') [dry-run] -> ${searchUrl}`);
     return {
@@ -1165,7 +1165,7 @@ async function recallTimeline(query = "") {
 
 async function wikiAndDdgFallback(query) {
   const snippets = [];
-  const headers = { "User-Agent": "TuinAssistant/2.0 (https://github.com/simrankumarmalla/Tuin-ai)" };
+  const headers = { "User-Agent": "VaniAssistant/2.0 (https://github.com/simrankumarmalla/Vani-ai)" };
   try {
     const ddg = await fetch(
       `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`,

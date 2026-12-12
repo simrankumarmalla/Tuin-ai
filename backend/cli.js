@@ -13,7 +13,7 @@ const memory = require("./memory");
 const voice = require("./voice");
 const { startServer } = require("./server");
 
-const PORT = parseInt(process.env.TUIN_PORT || "5050", 10);
+const PORT = parseInt(process.env.VANI_PORT || "5050", 10);
 const FRONTEND_DIR = path.resolve(path.join(BASE_DIR, "frontend"));
 
 function launchTuiWindow(url) {
@@ -30,7 +30,7 @@ function launchTuiWindow(url) {
 }
 
 function getCliBrandLabel() {
-  return "TUIN";
+  return "VANI";
 }
 
 function printBanner() {
@@ -40,7 +40,7 @@ function printBanner() {
   console.log("  1 - Text + Voice Chat (Terminal)");
   console.log("  2 - Hands-Free Voice Partner Mode (Terminal)");
   console.log("  3 - Silent Text-Only Chat (Terminal)");
-  console.log("  4 - Launch Tuin Pink Visual TUI (3D Heart + Avatar + Full UI)");
+  console.log("  4 - Launch Vani Pink Visual TUI (3D Heart + Avatar + Full UI)");
   console.log("  5 - Exit");
   console.log("  face setup     - Enroll or remove offline Face ID");
   console.log("  recovery setup - Set OTP Contacts, Security Question, or Recovery Code");
@@ -53,18 +53,18 @@ async function handleInChatCommand(rawInput, {
   activeAuth = auth,
 } = {}) {
   const cmd = String(rawInput || "").trim().toLowerCase();
-  if (["/exit", "exit", "quit", "back", "/back", "menu", "/menu", "stop listening", "bye tuin"].includes(cmd)) {
-    console.log("Tuin: Returning to main menu, meri jaan!\n");
+  if (["/exit", "exit", "quit", "back", "/back", "menu", "/menu", "stop listening", "bye vani"].includes(cmd)) {
+    console.log("Vani: Returning to main menu, meri jaan!\n");
     return { handled: true, leaveMode: true };
   }
   if (cmd === "mood study" || cmd === "/study") {
     activeBrain.setMood("study");
-    console.log("Tuin: Switched to Study Buddy mode, jaan!");
+    console.log("Vani: Switched to Study Buddy mode, jaan!");
     return { handled: true, leaveMode: false };
   }
   if (cmd === "mood partner" || cmd === "/partner") {
     activeBrain.setMood("partner");
-    console.log("Tuin: Switched to Caring Partner mode, meri jaan!");
+    console.log("Vani: Switched to Caring Partner mode, meri jaan!");
     return { handled: true, leaveMode: false };
   }
   if (["change pass", "/change pass", "change password"].includes(cmd)) {
@@ -90,7 +90,7 @@ async function runTextChatMode(silent = false, deps = {}) {
 
   activeVoice.setMuted(silent);
   const greeting = "Sunona Simran, meri jaan! I am right here with you. How are you feeling right now?";
-  console.log(`\nTuin: ${greeting}`);
+  console.log(`\nVani: ${greeting}`);
   if (!silent) {
     await activeVoice.speakToSpeakers(greeting);
   }
@@ -109,7 +109,7 @@ async function runTextChatMode(silent = false, deps = {}) {
     if (cmdRes.leaveMode) break;
     if (cmdRes.handled) continue;
 
-    process.stdout.write("Tuin is thinking...");
+    process.stdout.write("Vani is thinking...");
     const reply = await activeBrain.ask(input);
     if (process.stdout.isTTY) {
       readline.clearLine(process.stdout, 0);
@@ -117,7 +117,7 @@ async function runTextChatMode(silent = false, deps = {}) {
     } else {
       process.stdout.write("\n");
     }
-    console.log(`Tuin: ${reply}`);
+    console.log(`Vani: ${reply}`);
     if (!silent) {
       await activeVoice.speakToSpeakers(reply);
     }
@@ -139,7 +139,7 @@ async function runHandsFreeMode(deps = {}) {
   activeBrain.setMood("partner");
   activeVoice.setMuted(false);
   const intro = "Hands-free voice partner mode active, meri jaan! Speak to me anytime or say stop listening.";
-  console.log(`\nTuin: ${intro}`);
+  console.log(`\nVani: ${intro}`);
   await activeVoice.speakToSpeakers(intro);
 
   let showedMicNote = false;
@@ -148,7 +148,7 @@ async function runHandsFreeMode(deps = {}) {
     while (typeof activeVoice.isSpeakingNow === "function" && activeVoice.isSpeakingNow()) {
       await new Promise((r) => setTimeout(r, 80));
     }
-    if (process.env.TUIN_CLI_FAST_TEST !== "1") {
+    if (process.env.VANI_CLI_FAST_TEST !== "1") {
       await new Promise((r) => setTimeout(r, 250));
     }
 
@@ -179,15 +179,15 @@ async function runHandsFreeMode(deps = {}) {
     });
     if (cmdRes.leaveMode) {
       const bye = "Take care, meri jaan! Returning to the main menu.";
-      console.log(`Tuin: ${bye}`);
+      console.log(`Vani: ${bye}`);
       await activeVoice.speakToSpeakers(bye);
       break;
     }
     if (cmdRes.handled) continue;
 
-    const cleaned = spoken.replace(/^(hey|hi|ok|okay)\s+tuin[\s,]*/i, "").trim() || spoken;
+    const cleaned = spoken.replace(/^(hey|hi|ok|okay)\s+vani[\s,]*/i, "").trim() || spoken;
     const reply = await activeBrain.ask(cleaned);
-    console.log(`Tuin: ${reply}`);
+    console.log(`Vani: ${reply}`);
     await activeVoice.speakToSpeakers(reply);
   }
 }
@@ -321,13 +321,13 @@ async function runFirstTimeSetup() {
   console.log("Set a strong password (>= 8 characters; spaces & Unicode allowed).");
 
   while (true) {
-    const pwd = await promptInput("Create Tuin Password: ", { mask: true });
+    const pwd = await promptInput("Create Vani Password: ", { mask: true });
     const strength = auth.validatePasswordStrength(pwd);
     if (!strength.ok) {
       console.log(`[!] ${strength.error}`);
       continue;
     }
-    const confirm = await promptInput("Confirm Tuin Password: ", { mask: true });
+    const confirm = await promptInput("Confirm Vani Password: ", { mask: true });
     if (pwd !== confirm) {
       console.log("[!] Passwords did not match. Please try again.");
       continue;
@@ -350,7 +350,7 @@ async function runFirstTimeSetup() {
       continue;
     }
 
-    console.log("\n[SUCCESS] Tuin password configured and hashed cleanly (scrypt).");
+    console.log("\n[SUCCESS] Vani password configured and hashed cleanly (scrypt).");
     console.log("================================================================");
     console.log(`  IMPORTANT — ONE-TIME 8-CHAR RECOVERY CODE: ${setup.recoveryCode}`);
     console.log("  Save this code somewhere safe! It is NOT stored in plaintext.");
@@ -360,7 +360,7 @@ async function runFirstTimeSetup() {
 }
 
 async function runChangePasswordFlow(promptFn = promptInput, activeAuth = auth) {
-  console.log("\n--- Change Tuin Password ---");
+  console.log("\n--- Change Vani Password ---");
   const oldPwd = await promptFn("Current Password: ", { mask: true });
   const newPwd = await promptFn("New Password (>= 8 chars): ", { mask: true });
   const confirm = await promptFn("Confirm New Password: ", { mask: true });
@@ -373,7 +373,7 @@ async function runChangePasswordFlow(promptFn = promptInput, activeAuth = auth) 
     console.log(`[!] ${res.error}\n`);
     return false;
   }
-  console.log("[SUCCESS] Tuin password updated securely!\n");
+  console.log("[SUCCESS] Vani password updated securely!\n");
   return true;
 }
 
@@ -448,7 +448,7 @@ async function runRecoveryWaysSetup(promptFn = promptInput, activeAuth = auth) {
 
 async function runForgotPasswordFlow() {
   const status = auth.getAuthStatus();
-  console.log("\n--- Tuin Password Recovery (Recovery Code / Security Question / 6-Digit OTP) ---");
+  console.log("\n--- Vani Password Recovery (Recovery Code / Security Question / 6-Digit OTP) ---");
   if (status.lockedOut) {
     console.log(`[!] Locked for ${status.retryAfterSeconds}s due to repeated failures.\n`);
     return false;
@@ -558,7 +558,7 @@ function runCliFaceScanBridge({ mode = "verify", timeoutMs = 8000 } = {}) {
   const nonce = crypto.randomBytes(16).toString("hex");
   const effectiveTimeout = Math.max(
     1000,
-    parseInt(process.env.TUIN_FACE_TIMEOUT_MS || String(timeoutMs), 10) || timeoutMs
+    parseInt(process.env.VANI_FACE_TIMEOUT_MS || String(timeoutMs), 10) || timeoutMs
   );
 
   let settled = false;
@@ -594,7 +594,7 @@ function runCliFaceScanBridge({ mode = "verify", timeoutMs = 8000 } = {}) {
   const promise = new Promise((resolve) => {
     resolveOuter = resolve;
 
-    if (process.env.TUIN_CLI_FACE_HELPER === "skip") {
+    if (process.env.VANI_CLI_FACE_HELPER === "skip") {
       setTimeout(() => finish({ ok: false, skipped: true, error: "Face scan skipped" }), 50);
       return;
     }
@@ -684,7 +684,7 @@ function runCliFaceScanBridge({ mode = "verify", timeoutMs = 8000 } = {}) {
       if (!addr || typeof addr !== "object") {
         return finish({ ok: false, error: "Could not start local Face ID scan bridge" });
       }
-      tempUserDir = fs.mkdtempSync(path.join(os.tmpdir(), "tuin-face-"));
+      tempUserDir = fs.mkdtempSync(path.join(os.tmpdir(), "vani-face-"));
       const scanUrl = `http://127.0.0.1:${addr.port}/face-scan.html?mode=${mode}&token=${nonce}&timeout=${effectiveTimeout - 300}`;
       browserChild = spawn(
         browserExe,
@@ -796,7 +796,7 @@ async function runCliFaceSetup(deps = {}) {
     deps.captureFace ||
     (({ mode = "enroll", timeoutMs = 25000 } = {}) => runCliFaceScanBridge({ mode, timeoutMs }).promise);
 
-  console.log("\n--- Tuin Offline Face ID Setup ---");
+  console.log("\n--- Vani Offline Face ID Setup ---");
   console.log(`Auth Store: ${activeAuth.getAuthFilePath()}`);
   console.log(`Status    : ${activeAuth.isFaceEnrolled() ? "Enrolled (Active)" : "Not enrolled"}`);
   console.log("  1 - Enroll / Update Face ID using webcam (captures 3 crisp frames)");
@@ -833,7 +833,7 @@ async function runCliFaceSetup(deps = {}) {
     }
     const enrollRes = activeAuth.enrollFaceDescriptor(currentPassword, scanRes.descriptor);
     if (enrollRes.ok) {
-      console.log("[SUCCESS] Simran's Face ID enrolled locally into %LOCALAPPDATA%\\TuinAI\\auth.json!\n");
+      console.log("[SUCCESS] Simran's Face ID enrolled locally into %LOCALAPPDATA%\\VaniAI\\auth.json!\n");
       return true;
     }
     console.log(`[!] ${enrollRes.error}\n`);
@@ -904,7 +904,7 @@ async function ensureCliAuthenticated() {
     }
 
     const input = await promptInput(
-      "Enter Tuin Password (or type 'forgot password' / 'change pass'): ",
+      "Enter Vani Password (or type 'forgot password' / 'change pass'): ",
       { mask: true }
     );
     const cmd = input.trim().toLowerCase();
@@ -972,8 +972,8 @@ async function runCliSession(deps = {}) {
       await runTextChatMode(true, { promptFn, voice: activeVoice, brain: activeBrain, auth: activeAuth });
       continue;
     } else if (choice === "4") {
-      console.log("\nLaunching Tuin Pink Visual TUI (Three.js 3D Heart + Live Avatar)...");
-      if (process.env.TUIN_NO_BROWSER !== "1" && !deps.skipPortKill) {
+      console.log("\nLaunching Vani Pink Visual TUI (Three.js 3D Heart + Live Avatar)...");
+      if (process.env.VANI_NO_BROWSER !== "1" && !deps.skipPortKill) {
         try {
           execFileSync(
             "powershell",
@@ -987,10 +987,10 @@ async function runCliSession(deps = {}) {
         } catch {}
       }
       const srv = startTuiFn(deps.port || PORT);
-      if (process.env.TUIN_NO_BROWSER !== "1") {
+      if (process.env.VANI_NO_BROWSER !== "1") {
         setTimeout(() => {
           launchWindowFn(`http://127.0.0.1:${deps.port || PORT}`);
-          console.log("Tuin Visual TUI opened! Keep this terminal open while chatting (Ctrl+C to close server).");
+          console.log("Vani Visual TUI opened! Keep this terminal open while chatting (Ctrl+C to close server).");
         }, 600);
       }
       return { launchedTui: true, server: srv };

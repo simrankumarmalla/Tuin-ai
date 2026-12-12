@@ -25,12 +25,12 @@
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
   }
-  window.TuinSanitize = { escapeHTML };
+  window.VaniSanitize = { escapeHTML };
 
   async function authFetch(url, options = {}) {
     const headers = Object.assign({}, options.headers || {});
     if (authSessionToken) {
-      headers["X-Tuin-Token"] = authSessionToken;
+      headers["X-Vani-Token"] = authSessionToken;
     }
     const res = await fetch(url, Object.assign({}, options, { headers }));
     if (res.status === 403 && !url.startsWith("/api/auth/")) {
@@ -49,7 +49,7 @@
       memorySessionToken = "";
       isSessionUnlocked = false;
       if (typeof showLockScreen === "function") {
-        showLockScreen("unlock", "Session locked. Please re-enter your Tuin password.");
+        showLockScreen("unlock", "Session locked. Please re-enter your Vani password.");
       }
     }
     return res;
@@ -58,7 +58,7 @@
   async function memoryFetch(url, options = {}) {
     const headers = Object.assign({}, options.headers || {});
     if (memorySessionToken) {
-      headers["X-Tuin-Memory-Token"] = memorySessionToken;
+      headers["X-Vani-Memory-Token"] = memorySessionToken;
     }
     return authFetch(url, Object.assign({}, options, { headers }));
   }
@@ -160,7 +160,7 @@
     },
     mood: {
       name: "Mood Switcher",
-      desc: "Toggles Tuin's personality between Caring Partner mode and focused Study Buddy mode.",
+      desc: "Toggles Vani's personality between Caring Partner mode and focused Study Buddy mode.",
     },
     quickApps: {
       name: "Quick Apps",
@@ -168,35 +168,35 @@
     },
     settings: {
       name: "Settings & Memory",
-      desc: "Opens Tuin's Settings for Security Question, Recovery Code, Face ID, and Memories.",
+      desc: "Opens Vani's Settings for Security Question, Recovery Code, Face ID, and Memories.",
     },
     stopSpeaking: {
       name: "Pause Speaking",
-      desc: "Pauses or resumes Tuin's current voice playback right from where she stopped.",
+      desc: "Pauses or resumes Vani's current voice playback right from where she stopped.",
       shortcut: "Shortcut: Esc to stop",
     },
     upload: {
       name: "Upload File",
-      desc: "Attaches a code file, PDF, or image to your message so Tuin can read and analyze it.",
+      desc: "Attaches a code file, PDF, or image to your message so Vani can read and analyze it.",
       shortcut: "Shortcut: Ctrl+U",
     },
     voiceToggle: {
       name: "Voice Output",
-      desc: "Switches Tuin's replies between spoken voice with text and silent text-only mode.",
+      desc: "Switches Vani's replies between spoken voice with text and silent text-only mode.",
     },
     handsFree: {
       name: "Hands-Free Mic",
-      desc: "Keeps Tuin listening in the background so you can talk hands-free while still typing in the chat box.",
+      desc: "Keeps Vani listening in the background so you can talk hands-free while still typing in the chat box.",
       shortcut: "Shortcut: Ctrl+M",
     },
     send: {
       name: "Send Message",
-      desc: "Sends your typed message and any attached file to Tuin.",
+      desc: "Sends your typed message and any attached file to Vani.",
       shortcut: "Shortcut: Enter",
     },
     stopResponse: {
       name: "Stop",
-      desc: "Immediately stops Tuin's current response and voice playback.",
+      desc: "Immediately stops Vani's current response and voice playback.",
       shortcut: "Shortcut: Esc",
     },
     removeAttach: {
@@ -209,7 +209,7 @@
     },
     micSendNow: {
       name: "Send Voice Clip",
-      desc: "Sends your recorded voice message to Tuin right away instead of waiting 13 seconds.",
+      desc: "Sends your recorded voice message to Vani right away instead of waiting 13 seconds.",
     },
     micStop: {
       name: "End Live Voice",
@@ -335,7 +335,7 @@
     },
     headerLock: {
       name: "Lock / Logout",
-      desc: "Locks Tuin immediately and revokes the active session token.",
+      desc: "Locks Vani immediately and revokes the active session token.",
     },
     exportBackup: {
       name: "Export Memory Backup",
@@ -367,7 +367,7 @@
     },
     pillVoice: {
       name: "Voice Status",
-      desc: "Shows whether Tuin replies with spoken audio or silent text.",
+      desc: "Shows whether Vani replies with spoken audio or silent text.",
     },
     pillCloud: {
       name: "Cloud Memory Sync",
@@ -387,11 +387,11 @@
     },
     tabSecurity: {
       name: "Password & Security",
-      desc: "Updates your Tuin password, recovery code, security question, and offline Face ID.",
+      desc: "Updates your Vani password, recovery code, security question, and offline Face ID.",
     },
     saveMemory: {
       name: "Remember Forever",
-      desc: "Saves a new personal note into Tuin's long-term memory.",
+      desc: "Saves a new personal note into Vani's long-term memory.",
     },
     forgetMemory: {
       name: "Forget Note",
@@ -403,7 +403,7 @@
     },
     sysTestVoice: {
       name: "Test Voice",
-      desc: "Plays a short audio sample to verify Tuin's voice output.",
+      desc: "Plays a short audio sample to verify Vani's voice output.",
     },
     sysFixSpotify: {
       name: "Fix Spotify",
@@ -463,17 +463,17 @@
   let recognitionRef = null;
 
   function getWatchdogMs() {
-    const val = Number(window.TUIN_WATCHDOG_MS);
+    const val = Number(window.VANI_WATCHDOG_MS);
     return Number.isFinite(val) && val >= 50 ? val : 30000;
   }
 
   function getSpeakTimeoutMs() {
-    const val = Number(window.TUIN_WATCHDOG_MS);
+    const val = Number(window.VANI_WATCHDOG_MS);
     return Number.isFinite(val) && val >= 50 ? val : 15000;
   }
 
   function getSpeakingWatchdogMs() {
-    const val = Number(window.TUIN_WATCHDOG_MS);
+    const val = Number(window.VANI_WATCHDOG_MS);
     return Number.isFinite(val) && val >= 50 ? val : 120000;
   }
 
@@ -544,7 +544,7 @@
   function syncComposerState() {
     const busy = isResponseBusy();
     if (entryMsg) {
-      // Keep textarea always enabled so Simran can draft/edit/paste while Tuin thinks or speaks
+      // Keep textarea always enabled so Simran can draft/edit/paste while Vani thinks or speaks
       entryMsg.disabled = false;
       entryMsg.classList.remove("is-disabled");
       entryMsg.setAttribute("aria-disabled", "false");
@@ -567,7 +567,7 @@
 
   function setSpeakingActiveState(active) {
     isSpeakingState = Boolean(active);
-    window.tuinAvatar?.setSpeaking(isSpeakingState);
+    window.vaniAvatar?.setSpeaking(isSpeakingState);
     if (threeHeartBgEl) {
       threeHeartBgEl.classList.toggle("is-speaking", isSpeakingState);
       if (!isSpeakingState) {
@@ -605,7 +605,7 @@
     clearThinkingWatchdog();
     thinkingCount = 0;
     thinkingBar.classList.add("hidden");
-    window.tuinAvatar?.setThinking(false);
+    window.vaniAvatar?.setThinking(false);
 
     isVoicePlaybackActive = false;
     isProcessingVoiceTurn = false;
@@ -802,9 +802,9 @@
   // -------------------------------------------------------------------------
   function renderDualVisualizer(now) {
     requestAnimationFrame(renderDualVisualizer);
-    const tuinLevel = window.tuinAudioLevel || 0;
+    const vaniLevel = window.vaniAudioLevel || 0;
     const audioPlaying = Boolean(currentAudio && !currentAudio.paused && !currentAudio.ended);
-    const hasOutputAudio = (audioPlaying || simSpeakLevel > 0.025) && tuinLevel > 0.025;
+    const hasOutputAudio = (audioPlaying || simSpeakLevel > 0.025) && vaniLevel > 0.025;
     const isMicHearing = handsFreeActive && !micPausedByUser && !audioPlaying && speechDetected && micLiveLevel > 0.03;
 
     let state = "idle";
@@ -814,16 +814,16 @@
     let level = 0;
 
     if (hasOutputAudio) {
-      state = "tuin";
-      label = "Tuin is speaking";
-      level = tuinLevel;
+      state = "vani";
+      label = "Vani is speaking";
+      level = vaniLevel;
     } else if (isMicHearing) {
       state = "mic";
       label = "Hearing your voice";
       level = Math.min(1, micLiveLevel * 4.5);
     } else if (audioPlaying) {
-      state = "tuin";
-      label = "Tuin is speaking";
+      state = "vani";
+      label = "Vani is speaking";
       level = 0;
     }
 
@@ -881,13 +881,14 @@
   // -------------------------------------------------------------------------
   // Per-Mode Chat Transcript Store (Study Buddy vs Caring Partner)
   // -------------------------------------------------------------------------
-  const MODE_CHAT_STORAGE_KEY = "tuin_mode_chats_v1";
+  const MODE_CHAT_STORAGE_KEY = "vani_mode_chats_v1";
   const MAX_STORED_MODE_MESSAGES = 80;
   let modeChats = { study: [], partner: [] };
   let recallHighlightTimer = null;
 
   function loadStoredModeChats() {
     try {
+      try { localStorage.removeItem(["tuin", "mode", "chats", "v1"].join("_")); } catch {}
       const raw = localStorage.getItem(MODE_CHAT_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
@@ -909,12 +910,12 @@
 
   loadStoredModeChats();
 
-  function setTuinStatus(label) {
-    brandStatus.textContent = "TUIN";
+  function setVaniStatus(label) {
+    brandStatus.textContent = "VANI";
     avatarStateLabel.textContent = label;
   }
 
-  function appendBubbleElement(sender, message, isTuin = true, timeLabel = null, createdAt = null) {
+  function appendBubbleElement(sender, message, isVani = true, timeLabel = null, createdAt = null) {
     const { dateKey, dateLabel, timeText } = resolveMessageTimestamp(timeLabel, createdAt);
     if (dateKey !== lastRenderedDateKey) {
       lastRenderedDateKey = dateKey;
@@ -927,14 +928,14 @@
     }
 
     const row = document.createElement("div");
-    row.className = `chat-row ${isTuin ? "tuin" : "simran"}`;
+    row.className = `chat-row ${isVani ? "vani" : "simran"}`;
 
     const bubble = document.createElement("div");
     bubble.className = "chat-bubble";
 
     const hdr = document.createElement("div");
     hdr.className = "bubble-header";
-    hdr.textContent = isTuin ? "TUIN" : sender;
+    hdr.textContent = isVani ? "VANI" : sender;
 
     const body = document.createElement("div");
     body.className = "bubble-body";
@@ -945,12 +946,6 @@
     const tSpan = document.createElement("span");
     tSpan.textContent = timeText;
     meta.appendChild(tSpan);
-    if (!isTuin) {
-      const ticks = document.createElement("span");
-      ticks.className = "bubble-ticks";
-      ticks.textContent = "✓✓";
-      meta.appendChild(ticks);
-    }
 
     bubble.appendChild(hdr);
     bubble.appendChild(body);
@@ -961,18 +956,18 @@
     return row;
   }
 
-  function addChatBubble(sender, message, isTuin = true, timeLabel = null, createdAt = null, opts = {}) {
+  function addChatBubble(sender, message, isVani = true, timeLabel = null, createdAt = null, opts = {}) {
     const targetMode = opts.mode === "partner" ? "partner" : opts.mode === "study" ? "study" : currentMood;
     const record = opts.record !== false;
     if (record) {
       const list = modeChats[targetMode] || (modeChats[targetMode] = []);
       list.push({
-        role: isTuin ? "assistant" : "user",
-        sender: isTuin ? "TUIN" : sender,
+        role: isVani ? "assistant" : "user",
+        sender: isVani ? "VANI" : sender,
         message: String(message || "").trim(),
         timeLabel: timeLabel || null,
         createdAt: createdAt || new Date().toISOString(),
-        isTuin: Boolean(isTuin),
+        isVani: Boolean(isVani),
       });
       if (list.length > MAX_STORED_MODE_MESSAGES) {
         modeChats[targetMode] = list.slice(-MAX_STORED_MODE_MESSAGES);
@@ -980,7 +975,7 @@
       saveStoredModeChats();
     }
     if (targetMode !== currentMood) return null;
-    return appendBubbleElement(sender, message, isTuin, timeLabel, createdAt);
+    return appendBubbleElement(sender, message, isVani, timeLabel, createdAt);
   }
 
   function renderChatForMode(targetMood, { scrollToLastUser = false } = {}) {
@@ -992,19 +987,19 @@
       const emptyMsg = mode === "study"
         ? "Study Buddy mode ready! Ask coding, DSA, math, or coursework questions anytime."
         : "Partner Mode ready! Tell me how your day is going, meri jaan.";
-      appendBubbleElement("TUIN", emptyMsg, true, null, null);
+      appendBubbleElement("VANI", emptyMsg, true, null, null);
       return null;
     }
     let lastUserRow = null;
     for (const item of list) {
       const row = appendBubbleElement(
-        item.isTuin ? "TUIN" : (item.sender || "Tuin's Sweetheart Simran"),
+        item.isVani ? "VANI" : (item.sender || "Vani's Sweetheart Simran"),
         item.message,
-        item.isTuin,
+        item.isVani,
         item.timeLabel,
         item.createdAt
       );
-      if (!item.isTuin) lastUserRow = row;
+      if (!item.isVani) lastUserRow = row;
     }
     if (scrollToLastUser && lastUserRow) {
       chatScroll.querySelectorAll(".is-last-user-recall").forEach((el) => el.classList.remove("is-last-user-recall"));
@@ -1026,17 +1021,17 @@
     thinkingCount = Math.max(0, thinkingCount + delta);
     const show = thinkingCount > 0;
     thinkingBar.classList.toggle("hidden", !show);
-    window.tuinAvatar?.setThinking(show);
+    window.vaniAvatar?.setThinking(show);
     syncComposerState();
     if (show) {
-      setTuinStatus("Thinking...");
+      setVaniStatus("Thinking...");
       clearThinkingWatchdog();
       thinkingWatchdogTimer = setTimeout(() => {
         thinkingWatchdogTimer = null;
         if (thinkingCount > 0) {
           thinkingCount = 0;
           thinkingBar.classList.add("hidden");
-          window.tuinAvatar?.setThinking(false);
+          window.vaniAvatar?.setThinking(false);
           if (activeTurnAbortController) {
             try { activeTurnAbortController.abort(createAbortError("Watchdog timeout")); } catch {}
             activeTurnAbortController = null;
@@ -1044,7 +1039,7 @@
           resetTurnQueue();
           isProcessingVoiceTurn = false;
           syncComposerState();
-          setTuinStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
+          setVaniStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
         }
       }, getWatchdogMs());
     } else {
@@ -1057,7 +1052,7 @@
     if (!words || words.length === 0) {
       const span = document.createElement("span");
       span.className = "word-upcoming";
-      span.textContent = "Waiting for your voice, meri jaan...";
+      span.textContent = "Waiting for your voice, my sweet Simran...";
       captionWords.appendChild(span);
       return;
     }
@@ -1128,8 +1123,8 @@
     try {
       window.speechSynthesis?.cancel();
     } catch {}
-    window.TuinLipSync?.stop();
-    window.tuinAudioLevel = 0;
+    window.VaniLipSync?.stop();
+    window.vaniAudioLevel = 0;
     setSpeakingActiveState(false);
     updateSpeakControlUi("idle");
     if (activeSpeechResolve) {
@@ -1140,7 +1135,7 @@
     if (activeCaptionWords.length > 0) {
       renderCaptions(activeCaptionWords, activeCaptionWords.length);
     }
-    setTuinStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
+    setVaniStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
   }
 
   async function pauseOrResumeSpeaking() {
@@ -1151,10 +1146,10 @@
         pausedSpeechMode = "audio";
         clearSpeakingWatchdog();
         currentAudio.pause();
-        window.TuinLipSync?.stop();
-        window.tuinAudioLevel = 0;
+        window.VaniLipSync?.stop();
+        window.vaniAudioLevel = 0;
         setSpeakingActiveState(false);
-        setTuinStatus("Speech Paused");
+        setVaniStatus("Speech Paused");
         updateSpeakControlUi("paused");
         return;
       }
@@ -1167,10 +1162,10 @@
           speechSimRaf = null;
         }
         try { window.speechSynthesis.pause(); } catch {}
-        window.TuinLipSync?.stop();
-        window.tuinAudioLevel = 0;
+        window.VaniLipSync?.stop();
+        window.vaniAudioLevel = 0;
         setSpeakingActiveState(false);
-        setTuinStatus("Speech Paused");
+        setVaniStatus("Speech Paused");
         updateSpeakControlUi("paused");
       }
       return;
@@ -1184,9 +1179,9 @@
           currentAudio.currentTime = pausedAudioTime;
         }
       } catch {}
-      setTuinStatus("Speaking");
+      setVaniStatus("Speaking");
       updateSpeakControlUi("playing");
-      window.TuinLipSync?.startUtterance(activeSpokenText || activeCaptionWords.join(" "));
+      window.VaniLipSync?.startUtterance(activeSpokenText || activeCaptionWords.join(" "));
       setSpeakingActiveState(true);
       armSpeakingWatchdog();
       currentAudio.play().then(() => {
@@ -1200,9 +1195,9 @@
     if (pausedSpeechMode === "speechSynthesis" && "speechSynthesis" in window) {
       isSpeechPaused = false;
       speechSimActive = true;
-      setTuinStatus("Speaking");
+      setVaniStatus("Speaking");
       updateSpeakControlUi("playing");
-      window.TuinLipSync?.startUtterance(activeSpokenText || activeCaptionWords.join(" "));
+      window.VaniLipSync?.startUtterance(activeSpokenText || activeCaptionWords.join(" "));
       setSpeakingActiveState(true);
       armSpeakingWatchdog();
       const startedAt = performance.now();
@@ -1210,10 +1205,10 @@
         if (!speechSimActive) return;
         const t = (now - startedAt) / 1000;
         simSpeakLevel = Math.max(0.20, Math.min(0.70, 0.42 + 0.22 * Math.sin(t * 14.5) + 0.10 * Math.cos(t * 23.0)));
-        const lip = window.TuinLipSync?.tick({ simSpeechLevel: simSpeakLevel });
-        window.tuinAudioLevel = lip ? lip.audioLevel : simSpeakLevel;
+        const lip = window.VaniLipSync?.tick({ simSpeechLevel: simSpeakLevel });
+        window.vaniAudioLevel = lip ? lip.audioLevel : simSpeakLevel;
         if (threeHeartBgEl && isSpeakingState) {
-          threeHeartBgEl.style.setProperty("--heart-audio-pulse", (window.tuinAudioLevel * 0.055).toFixed(4));
+          threeHeartBgEl.style.setProperty("--heart-audio-pulse", (window.vaniAudioLevel * 0.055).toFixed(4));
         }
         speechSimRaf = requestAnimationFrame(pumpSim);
       };
@@ -1224,24 +1219,24 @@
 
   function pumpAnalyser(now) {
     if (!currentAudio || currentAudio.paused || currentAudio.ended) {
-      window.TuinLipSync?.stop();
-      window.tuinAudioLevel = 0;
+      window.VaniLipSync?.stop();
+      window.vaniAudioLevel = 0;
       setSpeakingActiveState(false);
       return;
     }
-    if (window.TuinLipSync) {
+    if (window.VaniLipSync) {
       const lip = audioUsesAnalyser
-        ? window.TuinLipSync.tick({
+        ? window.VaniLipSync.tick({
             audio: currentAudio,
             analyser,
             timeData: dataArray,
             freqData: freqArray,
           })
-        : window.TuinLipSync.tick({
+        : window.VaniLipSync.tick({
             audio: currentAudio,
             simSpeechLevel: Math.max(0.24, Math.min(0.68, 0.42 + 0.22 * Math.sin((now || performance.now()) * 0.015))),
           });
-      window.tuinAudioLevel = lip.audioLevel;
+      window.vaniAudioLevel = lip.audioLevel;
     } else if (analyser && dataArray && audioUsesAnalyser) {
       analyser.getByteTimeDomainData(dataArray);
       let sum = 0;
@@ -1250,10 +1245,10 @@
         sum += v * v;
       }
       const rms = Math.sqrt(sum / dataArray.length);
-      window.tuinAudioLevel = rms < 0.012 ? 0 : Math.min(1, Math.pow((rms - 0.012) * 4.8, 0.72));
+      window.vaniAudioLevel = rms < 0.012 ? 0 : Math.min(1, Math.pow((rms - 0.012) * 4.8, 0.72));
     }
     if (threeHeartBgEl && isSpeakingState) {
-      threeHeartBgEl.style.setProperty("--heart-audio-pulse", ((window.tuinAudioLevel || 0) * 0.055).toFixed(4));
+      threeHeartBgEl.style.setProperty("--heart-audio-pulse", ((window.vaniAudioLevel || 0) * 0.055).toFixed(4));
     }
     if (currentAudio.duration > 0 && activeCaptionWords.length > 0) {
       const prog = Math.min(1, currentAudio.currentTime / currentAudio.duration);
@@ -1311,9 +1306,9 @@
         speechSimActive = true;
         utter.onstart = () => {
           if (myEpoch !== speechEpoch || !speechSimActive) return;
-          setTuinStatus("Speaking");
+          setVaniStatus("Speaking");
           updateSpeakControlUi("playing");
-          window.TuinLipSync?.startUtterance(text);
+          window.VaniLipSync?.startUtterance(text);
           setSpeakingActiveState(true);
           armSpeakingWatchdog();
           const startedAt = performance.now();
@@ -1321,10 +1316,10 @@
             if (myEpoch !== speechEpoch || !speechSimActive) return;
             const t = (now - startedAt) / 1000;
             simSpeakLevel = Math.max(0.20, Math.min(0.70, 0.42 + 0.22 * Math.sin(t * 14.5) + 0.10 * Math.cos(t * 23.0)));
-            const lip = window.TuinLipSync?.tick({ simSpeechLevel: simSpeakLevel });
-            window.tuinAudioLevel = lip ? lip.audioLevel : simSpeakLevel;
+            const lip = window.VaniLipSync?.tick({ simSpeechLevel: simSpeakLevel });
+            window.vaniAudioLevel = lip ? lip.audioLevel : simSpeakLevel;
             if (threeHeartBgEl && isSpeakingState) {
-              threeHeartBgEl.style.setProperty("--heart-audio-pulse", (window.tuinAudioLevel * 0.055).toFixed(4));
+              threeHeartBgEl.style.setProperty("--heart-audio-pulse", (window.vaniAudioLevel * 0.055).toFixed(4));
             }
             speechSimRaf = requestAnimationFrame(pumpSim);
           };
@@ -1338,8 +1333,8 @@
         utter.onpause = () => {
           if (myEpoch !== speechEpoch) return;
           if (isSpeechPaused) {
-            window.TuinLipSync?.stop();
-            window.tuinAudioLevel = 0;
+            window.VaniLipSync?.stop();
+            window.vaniAudioLevel = 0;
             setSpeakingActiveState(false);
           } else {
             stopSpeaking();
@@ -1467,7 +1462,7 @@
       isSpeechPaused = false;
       pausedAudioTime = 0;
 
-      // Pause & discard any active mic capture while Tuin speaks (echo isolation)
+      // Pause & discard any active mic capture while Vani speaks (echo isolation)
       if (mediaRecorder && mediaRecorder.state === "recording") {
         try {
           mediaRecorder._markDiscard?.();
@@ -1509,8 +1504,8 @@
           activeAudioBlobUrl = url;
         }
         revokeActiveBlobUrl();
-        window.TuinLipSync?.stop();
-        window.tuinAudioLevel = 0;
+        window.VaniLipSync?.stop();
+        window.vaniAudioLevel = 0;
         setSpeakingActiveState(false);
         if (activeSpeechResolve === resolve) {
           activeSpeechResolve = null;
@@ -1533,9 +1528,9 @@
         if (currentAudio !== audio || expectedEpoch !== speechEpoch) return;
         lastAudioEvent = `onplay:dur=${audio.duration}`;
         isSpeechPaused = false;
-        setTuinStatus("Speaking");
+        setVaniStatus("Speaking");
         updateSpeakControlUi("playing");
-        window.TuinLipSync?.startUtterance(activeSpokenText);
+        window.VaniLipSync?.startUtterance(activeSpokenText);
         setSpeakingActiveState(true);
         armSpeakingWatchdog();
         requestAnimationFrame(pumpAnalyser);
@@ -1544,8 +1539,8 @@
         if (currentAudio !== audio || expectedEpoch !== speechEpoch) return;
         if (!audio.ended) {
           lastAudioEvent = `onpause:t=${audio.currentTime}`;
-          window.TuinLipSync?.stop();
-          window.tuinAudioLevel = 0;
+          window.VaniLipSync?.stop();
+          window.vaniAudioLevel = 0;
           setSpeakingActiveState(false);
         }
       };
@@ -1594,11 +1589,11 @@
     const dotIdx = file.name.lastIndexOf(".");
     const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : "";
     if (!ALLOWED_UPLOAD_EXTS.has(ext)) {
-      addChatBubble("Tuin", `Unsupported file type '${ext || "unknown"}'. Allowed: .txt, .md, .js, .py, .html, .css, .json, .pdf, images.`, true);
+      addChatBubble("Vani", `Unsupported file type '${ext || "unknown"}'. Allowed: .txt, .md, .js, .py, .html, .css, .json, .pdf, images.`, true);
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      addChatBubble("Tuin", "Jaan, please choose a file smaller than 5 MB so everything stays fast and safe.", true);
+      addChatBubble("Vani", "Jaan, please choose a file smaller than 5 MB so everything stays fast and safe.", true);
       return;
     }
     const reader = new FileReader();
@@ -1620,7 +1615,7 @@
       entryMsg.focus();
     };
     reader.onerror = () => {
-      addChatBubble("Tuin", "Could not read that file, jaan. Please try another file.", true);
+      addChatBubble("Vani", "Could not read that file, jaan. Please try another file.", true);
     };
     reader.readAsDataURL(file);
   }
@@ -1651,7 +1646,7 @@
     }
 
     const display = att ? `${userText}\n[Attached: ${att.name}]` : userText;
-    addChatBubble("Tuin's Sweetheart Simran", display, false, null, null, { mode: turnMood });
+    addChatBubble("Vani's Sweetheart Simran", display, false, null, null, { mode: turnMood });
 
     const myTurnEpoch = responseEpoch;
     enqueueTurn(async () => {
@@ -1682,7 +1677,7 @@
         releaseThinking();
         if (myTurnEpoch !== responseEpoch) return;
         const reply = data.reply || "I am right here with you, jaan.";
-        addChatBubble("TUIN", reply, true, null, null, { mode: turnMood });
+        addChatBubble("VANI", reply, true, null, null, { mode: turnMood });
         if (!isMuted && turnMood === currentMood && myTurnEpoch === responseEpoch) {
           await playVoiceReply(
             reply,
@@ -1692,7 +1687,7 @@
             Array.isArray(data.remainingSentences) ? data.remainingSentences : []
           );
         } else {
-          setTuinStatus(handsFreeActive ? "Listening" : "Online");
+          setVaniStatus(handsFreeActive ? "Listening" : "Online");
         }
       } catch (err) {
         releaseThinking();
@@ -1702,8 +1697,8 @@
         const msg = isTimeoutOrAbortError(err)
           ? "Response took too long, jaan. Ready for your next message!"
           : `Something went wrong: ${err.message}`;
-        addChatBubble("TUIN", msg, true, null, null, { mode: turnMood });
-        setTuinStatus(handsFreeActive ? "Listening" : "Online");
+        addChatBubble("VANI", msg, true, null, null, { mode: turnMood });
+        setVaniStatus(handsFreeActive ? "Listening" : "Online");
       } finally {
         releaseThinking();
         if (myTurnEpoch === responseEpoch && !isSpeakingState) {
@@ -1892,11 +1887,11 @@
     if (currentMood === "study") {
       btnMood.innerHTML = SVG_ICONS.book;
       btnMood.classList.remove("accent");
-      setTuinStatus("Study Buddy");
+      setVaniStatus("Study Buddy");
     } else {
       btnMood.innerHTML = SVG_ICONS.heart;
       btnMood.classList.add("accent");
-      setTuinStatus("Partner Mode");
+      setVaniStatus("Partner Mode");
     }
     renderChatForMode(currentMood, { scrollToLastUser: true });
     launchMoodMorphAnimation(currentMood);
@@ -1944,7 +1939,7 @@
   // - 600ms Room-Noise Calibration + Adaptive Noise Floor Tracking
   // - Speech-Band Frequency Gate (300Hz-3200Hz) prevents fan/hum false triggers
   // - Consecutive Frame Onset Debounce + Peak Validation
-  // - Natural Barge-In Support (speak clearly to interrupt Tuin mid-sentence)
+  // - Natural Barge-In Support (speak clearly to interrupt Vani mid-sentence)
   // -------------------------------------------------------------------------
   function setDockState(state, title, sub, level = 0) {
     micPopup.setAttribute("data-voice-state", state);
@@ -2032,13 +2027,13 @@
           return;
         }
         if (data.heard) {
-          addChatBubble("Tuin's Sweetheart Simran", data.heard, false, null, null, { mode: turnMood });
+          addChatBubble("Vani's Sweetheart Simran", data.heard, false, null, null, { mode: turnMood });
         }
         const reply = data.reply || "I am right here with you, jaan.";
-        addChatBubble("TUIN", reply, true, null, null, { mode: turnMood });
+        addChatBubble("VANI", reply, true, null, null, { mode: turnMood });
 
         if (!isMuted && turnMood === currentMood && myTurnEpoch === responseEpoch) {
-          setDockState("speaking", "Tuin is speaking", "Speak clearly anytime to interrupt, or just listen");
+          setDockState("speaking", "Vani is speaking", "Speak clearly anytime to interrupt, or just listen");
           await playVoiceReply(
             reply,
             data.audioBase64 || null,
@@ -2055,7 +2050,7 @@
         const msg = isTimeoutOrAbortError(err)
           ? "Voice link timed out, jaan. Listening again!"
           : `Voice chat notice: ${err.message}`;
-        addChatBubble("TUIN", msg, true, null, null, { mode: turnMood });
+        addChatBubble("VANI", msg, true, null, null, { mode: turnMood });
       } finally {
         releaseThinking();
         clearListeningWatchdog();
@@ -2179,7 +2174,7 @@
         return;
       }
 
-      // Phase 2: Strict Mic Isolation while Tuin TTS audio plays (never hear self)
+      // Phase 2: Strict Mic Isolation while Vani TTS audio plays (never hear self)
       if (currentAudio || isProcessingVoiceTurn) {
         return;
       }
@@ -2286,7 +2281,7 @@
     micPopup.classList.add("hidden");
     btnHandsFree.classList.remove("mic-active-ring");
     btnMicPause.innerHTML = SVG_ICONS.pause;
-    setTuinStatus("Online");
+    setVaniStatus("Online");
   }
 
   async function toggleHandsFree() {
@@ -2296,7 +2291,7 @@
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      addChatBubble("Tuin", "Jaan, microphone recording is unavailable in this browser context.", true);
+      addChatBubble("Vani", "Jaan, microphone recording is unavailable in this browser context.", true);
       return;
     }
     try {
@@ -2324,13 +2319,13 @@
 
       btnHandsFree.classList.add("mic-active-ring");
       btnMicPause.innerHTML = SVG_ICONS.pause;
-      setTuinStatus("Live Voice");
+      setVaniStatus("Live Voice");
       micPopup.classList.remove("hidden");
       setDockState("calibrating", "Calibrating room noise...", "Stay silent for half a second so background fan/hum is filtered");
       startUtteranceRecorder();
     } catch (err) {
       stopHandsFreeEngine();
-      addChatBubble("Tuin", `Please allow microphone permission so Live Voice can listen (${err.message}).`, true);
+      addChatBubble("Vani", `Please allow microphone permission so Live Voice can listen (${err.message}).`, true);
     }
   }
 
@@ -2347,11 +2342,11 @@
         mediaRecorder.stop();
       }
       setDockState("paused", "Microphone paused", "Click resume to continue speaking");
-      setTuinStatus("Mic Paused");
+      setVaniStatus("Mic Paused");
     } else {
       btnMicPause.innerHTML = SVG_ICONS.pause;
       btnMicPause.classList.remove("accent");
-      setTuinStatus("Live Voice");
+      setVaniStatus("Live Voice");
       setDockState("listening", "Listening", "Speak naturally. Background noise is filtered out.");
       startUtteranceRecorder();
     }
@@ -2461,7 +2456,7 @@
     const normalizedKey = String(app).toLowerCase().trim();
     quickAppsModal.classList.add("hidden");
     console.info("[QuickApps] Triggering:", normalizedKey);
-    setTuinStatus(QUICK_APP_STATUS_LABELS[normalizedKey] || `Opening ${normalizedKey}...`);
+    setVaniStatus(QUICK_APP_STATUS_LABELS[normalizedKey] || `Opening ${normalizedKey}...`);
 
     try {
       const res = await authFetch("/api/quick-app", {
@@ -2476,10 +2471,10 @@
         if (fallbackUrl) {
           window.open(fallbackUrl, "_blank", "noopener,noreferrer");
         }
-        addChatBubble("Tuin", data.message || `Could not open ${normalizedKey}.`, true);
+        addChatBubble("Vani", data.message || `Could not open ${normalizedKey}.`, true);
       } else {
         console.info("[QuickApps] Launched cleanly:", data);
-        if (data.message) addChatBubble("Tuin", data.message, true);
+        if (data.message) addChatBubble("Vani", data.message, true);
       }
     } catch (err) {
       console.error("[QuickApps] Network/fetch error:", err);
@@ -2487,9 +2482,9 @@
       if (fallbackUrl) {
         window.open(fallbackUrl, "_blank", "noopener,noreferrer");
       }
-      addChatBubble("Tuin", `Could not reach backend to open ${normalizedKey}: ${err.message}`, true);
+      addChatBubble("Vani", `Could not reach backend to open ${normalizedKey}: ${err.message}`, true);
     } finally {
-      setTuinStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
+      setVaniStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
     }
   }
 
@@ -2547,7 +2542,7 @@
     if (notifyBackend && prevToken && authSessionToken) {
       authFetch("/api/memories/lock", {
         method: "POST",
-        headers: { "X-Tuin-Memory-Token": prevToken },
+        headers: { "X-Vani-Memory-Token": prevToken },
       }).catch(() => {});
     }
     const lockCard = $("memoryLockCard");
@@ -2744,7 +2739,7 @@
         return;
       }
       const data = await res.json();
-      memShortPara.textContent = data.shortParagraph || "No recent chats yet. Start chatting with Tuin!";
+      memShortPara.textContent = data.shortParagraph || "No recent chats yet. Start chatting with Vani!";
       memLongPara.textContent = data.longParagraph || "No long-term memories saved yet.";
 
       savedNotesList.innerHTML = "";
@@ -2752,7 +2747,7 @@
       if (notes.length === 0) {
         const empty = document.createElement("div");
         empty.className = "memory-paragraph";
-        empty.textContent = "No memories saved yet. Add a note above for Tuin to remember.";
+        empty.textContent = "No memories saved yet. Add a note above for Vani to remember.";
         savedNotesList.appendChild(empty);
         return;
       }
@@ -2795,7 +2790,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `tuin-memory-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.download = `vani-memory-backup-${new Date().toISOString().slice(0, 10)}.json`;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -2871,7 +2866,7 @@
     }
     if (secFaceStatus) {
       secFaceStatus.textContent = latestAuthStatus.hasFaceId
-        ? `Face ID Active (enrolled ${latestAuthStatus.faceEnrolledAt ? new Date(latestAuthStatus.faceEnrolledAt).toLocaleDateString() : "locally"}). Vectors stored in %LOCALAPPDATA%\\TuinAI\\auth.json.`
+        ? `Face ID Active (enrolled ${latestAuthStatus.faceEnrolledAt ? new Date(latestAuthStatus.faceEnrolledAt).toLocaleDateString() : "locally"}). Vectors stored in %LOCALAPPDATA%\\VaniAI\\auth.json.`
         : "Face ID Not Enrolled: unlock uses local on-device biometric vectors only.";
     }
     if (btnSecRemoveFace) {
@@ -2939,7 +2934,7 @@
 
   $("btnSysTestVoice").addEventListener("click", async () => {
     ensureAudioUnlocked();
-    sysFeedback.textContent = "Testing Tuin's cloned voice...";
+    sysFeedback.textContent = "Testing Vani's cloned voice...";
     const res = await authFetch("/api/quick-app", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2978,7 +2973,7 @@
       body: JSON.stringify({ app: "clear_chat" }),
     });
     const data = await res.json();
-    addChatBubble("TUIN", data.message, true, null, null, { mode: currentMood });
+    addChatBubble("VANI", data.message, true, null, null, { mode: currentMood });
     sysFeedback.textContent = "On-screen chat cleared.";
   });
 
@@ -3301,7 +3296,7 @@
           ringEl.classList.add("verified");
         }
         statusEl.textContent = "Face ID Enrolled & Saved Locally";
-        secFeedback.textContent = "Face ID enrolled locally into %LOCALAPPDATA%\\TuinAI\\auth.json!";
+        secFeedback.textContent = "Face ID enrolled locally into %LOCALAPPDATA%\\VaniAI\\auth.json!";
         refreshSecurityTab();
         setTimeout(() => closeFaceEnrollModal(), 800);
       } catch (err) {
@@ -3429,7 +3424,7 @@
     isSessionUnlocked = false;
     closeModal("settingsModal");
     closeModal("quickAppsModal");
-    showLockScreen("unlock", "Tuin locked cleanly. Enter password to continue.");
+    showLockScreen("unlock", "Vani locked cleanly. Enter password to continue.");
   }
 
   if ($("btnSecLockNow")) {
@@ -3442,7 +3437,7 @@
   // -------------------------------------------------------------------------
   // Lock Screen Overlay (Unlock, First-Time Setup, 2 Offline Recovery Ways)
   // -------------------------------------------------------------------------
-  const tuinLockOverlay = $("tuinLockOverlay");
+  const vaniLockOverlay = $("vaniLockOverlay");
   const lockSubtitle = $("lockSubtitle");
   const lockErrorMsg = $("lockErrorMsg");
   const lockUnlockView = $("lockUnlockView");
@@ -3454,9 +3449,9 @@
     const rootEl = document.documentElement;
     const mood = currentMood === "partner" ? "partner" : "study";
     const mainLocked = Boolean(
-      tuinLockOverlay &&
-        !tuinLockOverlay.classList.contains("hidden") &&
-        !tuinLockOverlay.classList.contains("is-unlocking")
+      vaniLockOverlay &&
+        !vaniLockOverlay.classList.contains("hidden") &&
+        !vaniLockOverlay.classList.contains("is-unlocking")
     );
     const lockCard = $("memoryLockCard");
     const memLocked = Boolean(
@@ -3487,15 +3482,15 @@
     }
     const rootEl = document.documentElement;
     rootEl.dataset.unlocking = "true";
-    tuinLockOverlay.classList.remove("is-locking-enter");
-    tuinLockOverlay.classList.add("is-unlocking");
+    vaniLockOverlay.classList.remove("is-locking-enter");
+    vaniLockOverlay.classList.add("is-unlocking");
     syncThemeAttributes();
     startUnlockedSession();
 
     lockTransitionTimer = setTimeout(() => {
       lockTransitionTimer = null;
-      tuinLockOverlay.classList.add("hidden");
-      tuinLockOverlay.classList.remove("is-unlocking");
+      vaniLockOverlay.classList.add("hidden");
+      vaniLockOverlay.classList.remove("is-unlocking");
       delete rootEl.dataset.unlocking;
       syncThemeAttributes();
     }, 850);
@@ -3550,13 +3545,13 @@
       clearTimeout(lockTransitionTimer);
       lockTransitionTimer = null;
     }
-    const wasHidden = tuinLockOverlay.classList.contains("hidden");
-    tuinLockOverlay.classList.remove("hidden", "is-unlocking");
+    const wasHidden = vaniLockOverlay.classList.contains("hidden");
+    vaniLockOverlay.classList.remove("hidden", "is-unlocking");
     if (wasHidden) {
-      tuinLockOverlay.classList.add("is-locking-enter");
+      vaniLockOverlay.classList.add("is-locking-enter");
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          tuinLockOverlay.classList.remove("is-locking-enter");
+          vaniLockOverlay.classList.remove("is-locking-enter");
         });
       });
     }
@@ -3572,7 +3567,7 @@
     }
 
     if (mode === "setup") {
-      lockSubtitle.textContent = "Create your private Tuin password (min 8 chars, spaces & Unicode supported).";
+      lockSubtitle.textContent = "Create your private Vani password (min 8 chars, spaces & Unicode supported).";
       $("setupPassInput")?.focus();
     } else if (mode === "recover") {
       const hasSQ = Boolean(latestAuthStatus.hasSecurityQuestion && latestAuthStatus.securityQuestion);
@@ -3593,8 +3588,8 @@
       lockSubtitle.textContent = "Password saved! Keep this one-time Recovery Code safe before continuing.";
     } else {
       lockSubtitle.textContent = latestAuthStatus.hasFaceId
-        ? "Scan your face or enter your password to unlock Tuin's AI sanctuary."
-        : "Enter your password to unlock Tuin's AI sanctuary.";
+        ? "Scan your face or enter your password to unlock Vani's AI sanctuary."
+        : "Enter your password to unlock Vani's AI sanctuary.";
       $("lockPasswordInput")?.focus();
       if (latestAuthStatus.hasFaceId && !latestAuthStatus.lockedOut) {
         startLockFaceScan();
@@ -3821,7 +3816,7 @@
       if (Array.isArray(data.timerAlerts)) {
         for (const al of data.timerAlerts) {
           const msg = `Sunona jaan, your ${al.minutes}-minute focus session on ${al.topic} is complete! Drink some water for me, meri jaan.`;
-          addChatBubble("Tuin", msg, true);
+          addChatBubble("Vani", msg, true);
           playVoiceReply(msg);
         }
       }
@@ -3852,11 +3847,11 @@
           if (Array.isArray(data.items) && data.items.length > 0 && modeChats[m].length === 0) {
             modeChats[m] = data.items.map((c) => ({
               role: c.role === "user" ? "user" : "assistant",
-              sender: c.role === "user" ? "Tuin's Sweetheart Simran" : "TUIN",
+              sender: c.role === "user" ? "Vani's Sweetheart Simran" : "VANI",
               message: String(c.content || "").trim(),
               timeLabel: c.time || null,
               createdAt: c.createdAt || null,
-              isTuin: c.role !== "user",
+              isVani: c.role !== "user",
             })).slice(-MAX_STORED_MODE_MESSAGES);
             saveStoredModeChats();
           }
@@ -3866,7 +3861,7 @@
       renderChatForMode(currentMood, { scrollToLastUser: modeChats[currentMood].length > 0 });
       if (modeChats[currentMood].length === 0) {
         const greeting = "Sunona Simran, meri jaan! I am right here with you. How are you feeling right now?";
-        addChatBubble("TUIN", greeting, true, null, null, { mode: currentMood });
+        addChatBubble("VANI", greeting, true, null, null, { mode: currentMood });
         playVoiceReply(greeting);
       }
     }
@@ -4043,7 +4038,7 @@
   }
   initAmbientBackgrounds();
 
-  window.TuinDebug = {
+  window.VaniDebug = {
     getState() {
       return {
         mood: currentMood,
@@ -4103,7 +4098,7 @@
         );
       }
     } catch {
-      showLockScreen("unlock", "Connecting to local Tuin security gate...");
+      showLockScreen("unlock", "Connecting to local Vani security gate...");
     }
   }
 

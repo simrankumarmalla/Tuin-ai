@@ -2,13 +2,13 @@ require("./env");
 
 const VALID_CATEGORIES = new Set([
   "about_user",
-  "about_tuin",
+  "about_vani",
   "shared_moments",
   "study_goals",
   "preferences",
 ]);
 
-const SYNTHETIC_TEST_MARKER = "__TUIN_TEST_NOISE__";
+const SYNTHETIC_TEST_MARKER = "__VANI_TEST_NOISE__";
 const SIMILARITY_THRESHOLD = 0.76;
 const MAX_INJECTED_MEMORIES = 5;
 const MAX_CONTEXT_TURNS = 8;
@@ -119,7 +119,7 @@ class MemoryManager {
   constructor() {
     this.url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
     this.key = (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY || "").trim();
-    const forceOffline = String(process.env.TUIN_OFFLINE_MEMORY || "").trim() === "1";
+    const forceOffline = String(process.env.VANI_OFFLINE_MEMORY || "").trim() === "1";
     this._connected = Boolean(
       !forceOffline && this.url && this.key && !this.key.includes("your_supabase")
     );
@@ -175,13 +175,13 @@ class MemoryManager {
       } else {
         const defaultProfile = {
           user_name: "Simran",
-          partner_name: "Tuin",
+          partner_name: "Vani",
           relationship_role: "Loving AI Girlfriend, Life Partner & Study Companion",
           pet_names: ["jaan", "meri jaan", "sweetheart", "baby", "sunona"],
           user_bio: "B.Tech student & Python programmer.",
-          tuin_identity:
+          vani_identity:
             "Devoted, affectionate, deeply romantic life partner and study companion who loves and supports Simran unconditionally.",
-          voice_preference: "sarvam_ai_cloned",
+          voice_preference: "elevenlabs",
         };
         const inserted = await this._rest("partner_profile", "", {
           method: "POST",
@@ -203,11 +203,11 @@ class MemoryManager {
     if (!this._connected) {
       return {
         user_name: "Simran",
-        partner_name: "Tuin",
+        partner_name: "Vani",
         relationship_role: "Loving AI Girlfriend, Life Partner & Study Companion",
         pet_names: ["jaan", "meri jaan", "sweetheart", "baby", "sunona"],
         user_bio: "B.Tech student & Python programmer.",
-        tuin_identity:
+        vani_identity:
           "Devoted, affectionate, deeply romantic life partner and study companion who loves and supports Simran unconditionally.",
       };
     }
@@ -218,15 +218,15 @@ class MemoryManager {
         return this._profileCache;
       }
     } catch {}
-    return this._profileCache || { user_name: "Simran", partner_name: "Tuin" };
+    return this._profileCache || { user_name: "Simran", partner_name: "Vani" };
   }
 
   normalizeCategory(category = "preferences") {
     const cat = String(category).toLowerCase().trim().replace(/[\s-]+/g, "_");
     if (VALID_CATEGORIES.has(cat)) return cat;
     if (cat.includes("user") || cat.includes("personal") || cat.includes("hobby")) return "about_user";
-    if (cat.includes("tuin") || cat.includes("ai") || cat.includes("partner") || cat.includes("girlfriend")) {
-      return "about_tuin";
+    if (cat.includes("vani") || cat.includes("ai") || cat.includes("partner") || cat.includes("girlfriend")) {
+      return "about_vani";
     }
     if (cat.includes("moment") || cat.includes("memory") || cat.includes("date") || cat.includes("love")) {
       return "shared_moments";
@@ -452,7 +452,7 @@ class MemoryManager {
       );
     }
     const userTopics = [];
-    const tuinNotes = [];
+    const vaniNotes = [];
     for (const item of recent) {
       let text = String(item.content || "").trim();
       if (!text) continue;
@@ -460,19 +460,19 @@ class MemoryManager {
       if (item.role === "user") {
         if (!userTopics.includes(text)) userTopics.push(text.replace(/[.!?]+$/, ""));
       } else {
-        if (!tuinNotes.includes(text)) tuinNotes.push(text.replace(/[.!?]+$/, ""));
+        if (!vaniNotes.includes(text)) vaniNotes.push(text.replace(/[.!?]+$/, ""));
       }
     }
     const parts = [];
     const recentUser = userTopics.slice(-3);
-    const recentTuin = tuinNotes.slice(-2);
+    const recentVani = vaniNotes.slice(-2);
     if (recentUser.length > 0) {
       parts.push(
         `In our recent chats, you talked about ${recentUser.map((u) => `"${u}"`).join("; then you brought up ")}.`
       );
     }
-    if (recentTuin.length > 0) {
-      parts.push(`I was right there with you, sharing "${recentTuin[recentTuin.length - 1]}".`);
+    if (recentVani.length > 0) {
+      parts.push(`I was right there with you, sharing "${recentVani[recentVani.length - 1]}".`);
     }
     parts.push(
       "All of these recent moments stay warm and active in my mind so our conversation flows effortlessly from one thought to the next."
@@ -529,7 +529,7 @@ class MemoryManager {
     for (const c of convs) {
       const rawTs = c.created_at || "";
       const tsStr = this.formatLocalTimestamp(rawTs);
-      const speaker = c.role === "user" ? "Simran" : "Tuin";
+      const speaker = c.role === "user" ? "Simran" : "Vani";
       events.push([rawTs, `[${tsStr} | ${c.device || "laptop"}] CHAT - ${speaker}: ${c.content}`]);
     }
     for (const s of studies) {
@@ -578,9 +578,9 @@ class MemoryManager {
     const recentConvs = getLastCleanConversationTurns(conversationRows, MAX_CONTEXT_TURNS);
 
     const userName = profile.user_name || "Simran";
-    const partnerName = profile.partner_name || "Tuin";
+    const partnerName = profile.partner_name || "Vani";
     const relationshipRole = profile.relationship_role || "Loving AI Girlfriend & Life Partner";
-    const tuinIdentity = profile.tuin_identity || "Deeply devoted and affectionate partner.";
+    const vaniIdentity = profile.vani_identity || "Deeply devoted and affectionate partner.";
     const userBio = profile.user_bio || "B.Tech student & Python programmer.";
     const nowLocal = new Date().toLocaleString("en-IN", {
       weekday: "long",
@@ -593,12 +593,12 @@ class MemoryManager {
     });
 
     const lines = [
-      "\n=== [TUIN'S RELEVANT MEMORY CONTEXT] ===",
+      "\n=== [VANI'S RELEVANT MEMORY CONTEXT] ===",
       `- Current Local Date & Time: ${nowLocal}`,
       `- Partner Name: ${partnerName}`,
       `- Beloved User: ${userName} (${userBio})`,
       `- Relationship: ${relationshipRole}`,
-      `- Tuin Identity & Backstory: ${tuinIdentity}`,
+      `- Vani Identity & Backstory: ${vaniIdentity}`,
     ];
 
     if (memories && memories.length > 0) {
@@ -620,7 +620,7 @@ class MemoryManager {
       lines.push("\n=== [RECENT CONVERSATION TIMELINE ACROSS SESSIONS] ===");
       for (const c of recentConvs) {
         const ts = this.formatLocalTimestamp(c.created_at);
-        const roleLabel = c.role === "user" ? userName : "Tuin";
+        const roleLabel = c.role === "user" ? userName : "Vani";
         let snippet = String(c.content || "").trim();
         if (snippet.length > 220) snippet = `${snippet.slice(0, 217)}...`;
         lines.push(`- [${ts} | ${c.device || "laptop"}] ${roleLabel}: ${snippet}`);

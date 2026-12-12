@@ -10,7 +10,7 @@ const memory = require("./memory");
 const tools = require("./tools");
 const voice = require("./voice");
 
-const PORT = parseInt(process.env.TUIN_PORT || "5050", 10);
+const PORT = parseInt(process.env.VANI_PORT || "5050", 10);
 const FRONTEND_DIR = path.resolve(path.join(BASE_DIR, "frontend"));
 const ASSETS_DIR = path.resolve(path.join(BASE_DIR, "assets"));
 
@@ -75,7 +75,7 @@ const _rateBuckets = new Map();
 function checkRateLimit(bucketKey, defaultLimit = 30) {
   const limit = Math.max(
     1,
-    parseInt(process.env[`TUIN_RATE_${bucketKey.toUpperCase()}`] || String(defaultLimit), 10) ||
+    parseInt(process.env[`VANI_RATE_${bucketKey.toUpperCase()}`] || String(defaultLimit), 10) ||
       defaultLimit
   );
   const now = Date.now();
@@ -105,11 +105,11 @@ const _activeSessionTokens = new Set();
 const _activeMemoryTokens = new Map(); // memToken -> { sessionToken, expiresAt }
 
 function getMemoryTokenTtlMs() {
-  return Math.max(50, parseInt(process.env.TUIN_MEMORY_TOKEN_TTL_MS || String(5 * 60 * 1000), 10) || 5 * 60 * 1000);
+  return Math.max(50, parseInt(process.env.VANI_MEMORY_TOKEN_TTL_MS || String(5 * 60 * 1000), 10) || 5 * 60 * 1000);
 }
 
 function getSessionTokenFromReq(req) {
-  return String(req?.headers?.["x-tuin-token"] || "").trim();
+  return String(req?.headers?.["x-vani-token"] || "").trim();
 }
 
 function issueSessionToken() {
@@ -146,7 +146,7 @@ function isValidSessionToken(req) {
 
 function isValidMemoryToken(req) {
   if (!isValidSessionToken(req)) return false;
-  const rawMem = String(req?.headers?.["x-tuin-memory-token"] || "").trim();
+  const rawMem = String(req?.headers?.["x-vani-memory-token"] || "").trim();
   const rawSess = getSessionTokenFromReq(req);
   if (!rawMem || !rawSess) return false;
   const now = Date.now();
@@ -163,7 +163,7 @@ function isValidMemoryToken(req) {
 }
 
 function revokeMemoryToken(req) {
-  const rawMem = String(req?.headers?.["x-tuin-memory-token"] || "").trim();
+  const rawMem = String(req?.headers?.["x-vani-memory-token"] || "").trim();
   if (rawMem) _activeMemoryTokens.delete(rawMem);
 }
 
@@ -616,7 +616,7 @@ async function handleRequest(req, res) {
 
     // All remaining /api/* routes require an active authenticated session token
     if (!isValidSessionToken(req)) {
-      return sendJson(res, 403, { error: "Forbidden: valid X-Tuin-Token required" });
+      return sendJson(res, 403, { error: "Forbidden: valid X-Vani-Token required" });
     }
 
     if (pathname === "/api/auth/logout" && req.method === "POST") {
@@ -842,7 +842,7 @@ async function handleRequest(req, res) {
     }
   }
 
-  if (pathname === "/api/speak" && req.method === "POST") {
+  if ((pathname === "/api/speak" || pathname === "/api/tts") && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
       const text = String(body.text || "").trim();
@@ -995,7 +995,7 @@ async function handleRequest(req, res) {
       return sendJson(res, 403, {
         ok: false,
         memoryLocked: true,
-        error: "Forbidden: valid X-Tuin-Memory-Token required to access private memories.",
+        error: "Forbidden: valid X-Vani-Memory-Token required to access private memories.",
       });
     }
   }
@@ -1037,7 +1037,7 @@ async function handleRequest(req, res) {
       res.writeHead(200, {
         ...SECURITY_HEADERS,
         "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="tuin-memory-backup-${stamp}.json"`,
+        "Content-Disposition": `attachment; filename="vani-memory-backup-${stamp}.json"`,
         "Cache-Control": "no-store",
       });
       return res.end(payload);
@@ -1061,8 +1061,8 @@ async function handleRequest(req, res) {
   }
 
   // Static routes
-  if (pathname === "/tuin_icon.ico") {
-    return serveStaticFile(res, path.join(BASE_DIR, "tuin_icon.ico"), req);
+  if (pathname === "/vani_icon.ico") {
+    return serveStaticFile(res, path.join(BASE_DIR, "vani_icon.ico"), req);
   }
   if (pathname.startsWith("/assets/")) {
     const rel = pathname.slice("/assets/".length);
@@ -1092,14 +1092,14 @@ function startServer(port = PORT) {
   });
   server.on("error", (err) => {
     if (err.code === "EADDRINUSE") {
-      console.log(`Tuin AI server is already running on http://127.0.0.1:${port}`);
+      console.log(`Vani AI server is already running on http://127.0.0.1:${port}`);
       process.exit(0);
     }
     throw err;
   });
   server.listen(port, "127.0.0.1", () => {
     console.log(`\n=============================================================`);
-    console.log(`  Tuin AI Desktop Server running at http://127.0.0.1:${port}`);
+    console.log(`  Vani AI Desktop Server running at http://127.0.0.1:${port}`);
     console.log(`  Voice Engine: ${voice.getActiveVoiceEngine()}`);
     console.log(`  Cloud Memory: ${memory.isConnected ? "Supabase Connected" : "Local Mode"}`);
     console.log(`=============================================================\n`);

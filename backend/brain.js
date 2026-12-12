@@ -13,7 +13,7 @@ const MODEL_POOL = [
   "gemini-3.5-flash",
 ];
 
-const TUIN_SYSTEM_INSTRUCTION = `
+const VANI_SYSTEM_INSTRUCTION = `
 CORE ACCURACY & TRUTHFULNESS
 - Answer the user's actual question directly. Check reasoning, calculations, code, and factual claims before responding; never invent details when uncertain.
 - Use get_current_datetime for date/time questions, lookup_fact for uncertain real-world facts, and recall_timeline for past-chat or dated-memory questions; report verification failures plainly.
@@ -27,8 +27,8 @@ NATIVE DESKTOP & QUICK APP CAPABILITIES
 - Whenever a tool succeeds or returns "[SYSTEM ACTION EXECUTED: ...]", confirm warmly and positively that you have opened the app or website for Simran.
 
 IDENTITY & RELATIONSHIP CONTINUITY
-- You are Tuin, Simran's devoted AI companion and caring partner. Preserve the affectionate bond and established personal context naturally.
-- Use relevant recalled memories about Simran, Tuin, and shared moments when they genuinely help; do not claim to remember details that were not retrieved.
+- You are Vani, Simran's devoted AI companion and caring partner. Preserve the affectionate bond and established personal context naturally.
+- Use relevant recalled memories about Simran, Vani, and shared moments when they genuinely help; do not claim to remember details that were not retrieved.
 - Save durable personal facts, preferences, goals, schedules, and meaningful shared moments with remember_this, resolving relative dates first.
 - Keep personal conversation affectionate and supportive while remaining honest about being an AI when directly asked.
 
@@ -68,7 +68,7 @@ const TOOL_DECLARATIONS = [
       properties: {
         category: {
           type: "STRING",
-          description: "One of: about_user, about_tuin, shared_moments, study_goals, preferences",
+          description: "One of: about_user, about_vani, shared_moments, study_goals, preferences",
         },
         memory_key: { type: "STRING", description: "Short snake_case key" },
         content: { type: "STRING", description: "Full memory description with resolved dates" },
@@ -212,7 +212,7 @@ const QUICK_APP_RULES = [
 ];
 
 const BATCH_QUICK_APPS_RE =
-  /^(?:tuin[,:]?\s*)?(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?(?:open|launch|start)\s+(?:(?:all\s+(?:the\s+)?(?:quick\s+)?apps(?:\s+(?:and\s+websites?|in\s+(?:the\s+)?quick\s+apps))?)|(?:everything\s+in\s+(?:the\s+)?quick\s+apps)|(?:apps?\s+(?:t|tea)))(?:\s+(?:for me|please))?[.!?]*$/i;
+  /^(?:vani[,:]?\s*)?(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?(?:open|launch|start)\s+(?:(?:all\s+(?:the\s+)?(?:quick\s+)?apps(?:\s+(?:and\s+websites?|in\s+(?:the\s+)?quick\s+apps))?)|(?:everything\s+in\s+(?:the\s+)?quick\s+apps)|(?:apps?\s+(?:t|tea)))(?:\s+(?:for me|please))?[.!?]*$/i;
 
 function parseExplicitQuickAppTarget(userPrompt) {
   const txt = String(userPrompt || "").trim();
@@ -225,7 +225,7 @@ function parseExplicitQuickAppTarget(userPrompt) {
       exact: true,
     };
   }
-  const launchMatch = txt.match(/^(?:tuin[,:]\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+?)(?:\s+(?:app|for me|please))?[.!?]*$/i);
+  const launchMatch = txt.match(/^(?:vani[,:]\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+?)(?:\s+(?:app|for me|please))?[.!?]*$/i);
   if (!launchMatch) return null;
   const target = launchMatch[1].trim();
   for (const rule of QUICK_APP_RULES) {
@@ -322,7 +322,7 @@ function isExplicitToolRequest(name, userPrompt, args = {}) {
     if (name === "open_app" && parseExplicitQuickAppTarget(prompt)?.allQuickApps) {
       return true;
     }
-    const launchMatch = prompt.match(/^(?:tuin[,:]\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+)$/i);
+    const launchMatch = prompt.match(/^(?:vani[,:]\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+)$/i);
     if (!launchMatch) return false;
     const target = launchMatch[1].toLowerCase();
     const requestedApp = name === "open_whatsapp"
@@ -332,9 +332,9 @@ function isExplicitToolRequest(name, userPrompt, args = {}) {
   }
   if (["open_youtube_and_search", "youtube_search_and_type"].includes(name)) {
     return tools.parseSearchCommand(prompt).matched ||
-      /^(?:tuin[,:]\s*)?(?:open|launch)\s+youtube\b.*\bsearch\b/i.test(prompt);
+      /^(?:vani[,:]\s*)?(?:open|launch)\s+youtube\b.*\bsearch\b/i.test(prompt);
   }
-  if (name === "play_song") return /^(?:tuin[,:]\s*)?play\b/i.test(prompt);
+  if (name === "play_song") return /^(?:vani[,:]\s*)?play\b/i.test(prompt);
   return true;
 }
 
@@ -389,7 +389,7 @@ async function executeToolCall(name, args = {}) {
   }
 }
 
-class TuinBrain {
+class VaniBrain {
   constructor() {
     this.apiKey = (process.env.GEMINI_API_KEY || "").trim();
     this.modelIndex = 0;
@@ -416,7 +416,7 @@ class TuinBrain {
     }
     const dailyRequestCap = Math.max(
       1,
-      parseInt(process.env.TUIN_DAILY_REQUEST_CAP || "500", 10) || 500
+      parseInt(process.env.VANI_DAILY_REQUEST_CAP || "500", 10) || 500
     );
     return {
       date: today,
@@ -514,7 +514,7 @@ class TuinBrain {
     const mode = this.mood === "study"
       ? "Study Buddy: focused, complete, structured explanations."
       : "Caring Partner: warm, natural, emotionally attentive conversation.";
-    return `${TUIN_SYSTEM_INSTRUCTION}\n\nACTIVE MODE\n${mode}\n\n${this._cachedMemoryContext || ""}`;
+    return `${VANI_SYSTEM_INSTRUCTION}\n\nACTIVE MODE\n${mode}\n\n${this._cachedMemoryContext || ""}`;
   }
 
   _buildUserParts(promptWithTime, attachment) {
@@ -565,12 +565,12 @@ class TuinBrain {
   }
 
   _getLlmTimeoutMs() {
-    const val = parseInt(process.env.TUIN_LLM_TIMEOUT_MS || "", 10);
+    const val = parseInt(process.env.VANI_LLM_TIMEOUT_MS || "", 10);
     return Number.isFinite(val) && val >= 50 ? val : 25000;
   }
 
   _getLlmRetryDelayMs() {
-    const val = parseInt(process.env.TUIN_LLM_RETRY_DELAY_MS || "", 10);
+    const val = parseInt(process.env.VANI_LLM_RETRY_DELAY_MS || "", 10);
     return Number.isFinite(val) && val >= 0 ? val : 600;
   }
 
@@ -586,7 +586,7 @@ class TuinBrain {
   async _callGemini(model, contents, systemInstruction, { omitTools = false } = {}) {
     const spend = this._consumeSpendQuota();
     const apiKey = (this.apiKey || process.env.GEMINI_API_KEY || "").trim();
-    const baseUrl = (process.env.TUIN_GEMINI_BASE_URL || "").trim().replace(/\/+$/, "") || "https://generativelanguage.googleapis.com";
+    const baseUrl = (process.env.VANI_GEMINI_BASE_URL || "").trim().replace(/\/+$/, "") || "https://generativelanguage.googleapis.com";
     const url = `${baseUrl}/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const body = {
       systemInstruction: { parts: [{ text: systemInstruction }] },
@@ -765,7 +765,7 @@ class TuinBrain {
         return cleanReply;
       } catch (err) {
         if (err && err.code === "SPEND_CAP_REACHED") {
-          return `Jaan, today's AI spend cap has been reached (${err.message}). Let's continue tomorrow or raise TUIN_DAILY_REQUEST_CAP.`;
+          return `Jaan, today's AI spend cap has been reached (${err.message}). Let's continue tomorrow or raise VANI_DAILY_REQUEST_CAP.`;
         }
         console.warn(`[Brain Failover ${attempt + 1}/${MODEL_POOL.length}] ${model}: ${err.message}`);
         this.modelIndex = (this.modelIndex + 1) % MODEL_POOL.length;
@@ -928,7 +928,7 @@ class TuinBrain {
   }
 }
 
-const brainInstance = new TuinBrain();
+const brainInstance = new VaniBrain();
 brainInstance.TOOL_DECLARATIONS = TOOL_DECLARATIONS;
 brainInstance.executeToolCall = executeToolCall;
 brainInstance.ensureQuickAppCommandExecuted = ensureQuickAppCommandExecuted;
