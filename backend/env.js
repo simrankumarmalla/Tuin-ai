@@ -1,8 +1,24 @@
+const dns = require("dns");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
+// Prefer IPv4 first on Windows so dual-stack DNS never stalls 8s+ on IPv6-only routes
+try {
+  if (typeof dns.setDefaultResultOrder === "function") {
+    dns.setDefaultResultOrder("ipv4first");
+  }
+} catch {}
+
 const BASE_DIR = path.resolve(__dirname, "..");
+
+function redactSecrets(text) {
+  return String(text || "")
+    .replace(/\b(sk_[A-Za-z0-9_-]{8,})\b/g, "[REDACTED_ELEVENLABS_KEY]")
+    .replace(/\b(AIza[A-Za-z0-9_-]{16,})\b/g, "[REDACTED_GEMINI_KEY]")
+    .replace(/\b(eyJhbGciOi[A-Za-z0-9_.-]{16,})\b/g, "[REDACTED_JWT]")
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]{12,}/gi, "$1[REDACTED_TOKEN]");
+}
 
 function getLegacyEnvDir() {
   const localAppData =
@@ -147,4 +163,4 @@ function loadEnv() {
 
 loadEnv();
 
-module.exports = { BASE_DIR, getSecureEnvDir, getSecureEnvPath, loadEnv };
+module.exports = { BASE_DIR, getSecureEnvDir, getSecureEnvPath, loadEnv, redactSecrets };

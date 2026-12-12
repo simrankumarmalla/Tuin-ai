@@ -939,6 +939,26 @@
     avatarStateLabel.textContent = label;
   }
 
+  let autoScrollRafId = null;
+  function scrollChatToBottom(smooth = true) {
+    if (!chatScroll) return;
+    chatScroll.scrollTop = chatScroll.scrollHeight;
+    if (autoScrollRafId) cancelAnimationFrame(autoScrollRafId);
+    autoScrollRafId = requestAnimationFrame(() => {
+      autoScrollRafId = requestAnimationFrame(() => {
+        autoScrollRafId = null;
+        if (!chatScroll) return;
+        const targetTop = chatScroll.scrollHeight;
+        if (smooth && typeof chatScroll.scrollTo === "function") {
+          try {
+            chatScroll.scrollTo({ top: targetTop, behavior: "smooth" });
+          } catch {}
+        }
+        chatScroll.scrollTop = targetTop;
+      });
+    });
+  }
+
   function appendBubbleElement(sender, message, isVani = true, timeLabel = null, createdAt = null) {
     const { dateKey, dateLabel, timeText } = resolveMessageTimestamp(timeLabel, createdAt);
     if (dateKey !== lastRenderedDateKey) {
@@ -976,7 +996,7 @@
     bubble.appendChild(meta);
     row.appendChild(bubble);
     chatScroll.appendChild(row);
-    chatScroll.scrollTop = chatScroll.scrollHeight;
+    scrollChatToBottom(true);
     return row;
   }
 
@@ -1037,6 +1057,8 @@
       recallHighlightTimer = setTimeout(() => {
         lastUserRow.classList.remove("is-last-user-recall");
       }, 2200);
+    } else {
+      scrollChatToBottom(false);
     }
     return lastUserRow;
   }
@@ -1047,6 +1069,7 @@
     thinkingBar.classList.toggle("hidden", !show);
     window.vaniAvatar?.setThinking(show);
     syncComposerState();
+    scrollChatToBottom(false);
     if (show) {
       setVaniStatus("Thinking...");
       clearThinkingWatchdog();
@@ -4387,6 +4410,7 @@
       return attachedFile;
     },
     pushThinking,
+    scrollChatToBottom,
     setSpeakingActiveState,
     stopAllResponseActivity,
     syncComposerState,

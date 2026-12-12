@@ -151,18 +151,44 @@ class MemoryManager {
     };
     if (prefer) headers.Prefer = prefer;
 
-    const res = await fetch(endpoint, {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) {
-      const txt = await res.text().catch(() => "");
-      throw new Error(`Supabase HTTP ${res.status}: ${txt.slice(0, 180)}`);
+    const timeoutMs = Math.max(
+      100,
+      parseInt(process.env.VANI_SUPABASE_TIMEOUT_MS || "15000", 10) || 15000
+    );
+    const maxAttempts = method === "GET" ? 2 : 1;
+    let lastErr = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const res = await fetch(endpoint, {
+          method,
+          headers,
+          body: body ? JSON.stringify(body) : undefined,
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => "");
+          throw new Error(`Supabase HTTP ${res.status}: ${txt.slice(0, 180)}`);
+        }
+        const text = await res.text();
+        return text ? JSON.parse(text) : null;
+      } catch (err) {
+        lastErr = err;
+        const msg = String(err?.message || "").toLowerCase();
+        const isTransient =
+          err?.name === "TimeoutError" ||
+          err?.name === "AbortError" ||
+          msg.includes("timeout") ||
+          msg.includes("timed out") ||
+          msg.includes("fetch failed") ||
+          msg.includes("econnreset");
+        if (attempt < maxAttempts - 1 && isTransient) {
+          await new Promise((r) => setTimeout(r, 450));
+          continue;
+        }
+        throw err;
+      }
     }
-    const text = await res.text();
-    return text ? JSON.parse(text) : null;
+    throw lastErr;
   }
 
   async _ensureProfileExists() {
@@ -194,7 +220,16 @@ class MemoryManager {
         console.log("[MEMORY] Connected to Supabase Cloud Memory successfully.");
       }
     } catch (err) {
-      console.warn(`[MEMORY] Profile sync note: ${err.message}`);
+      this._profileCache = this._profileCache || {
+        user_name: "Simran",
+        partner_name: "Vani",
+        relationship_role: "Loving AI Girlfriend, Life Partner & Study Companion",
+        pet_names: ["jaan", "meri jaan", "sweetheart", "baby", "sunona"],
+        user_bio: "B.Tech student & Python programmer.",
+        vani_identity:
+          "Devoted, affectionate, deeply romantic life partner and study companion who loves and supports Simran unconditionally.",
+      };
+      console.warn(`[MEMORY] Cloud profile cached offline after slow sync (${err.message}).`);
     }
   }
 

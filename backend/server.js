@@ -3,7 +3,7 @@ const http = require("http");
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
-const { BASE_DIR } = require("./env");
+const { BASE_DIR, redactSecrets } = require("./env");
 const auth = require("./auth");
 const brain = require("./brain");
 const memory = require("./memory");
@@ -17,6 +17,9 @@ const ASSETS_DIR = path.resolve(path.join(BASE_DIR, "assets"));
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
+  "X-Permitted-Cross-Domain-Policies": "none",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
   "Referrer-Policy": "no-referrer",
   "Permissions-Policy": "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()",
   "Content-Security-Policy": [
@@ -95,7 +98,7 @@ function checkRateLimit(bucketKey, defaultLimit = 30) {
 
 function sendSafeError(res, status, err, fallbackMessage = "Request could not be completed") {
   const isDev = process.env.NODE_ENV === "development";
-  const rawMsg = err && err.message ? String(err.message) : "";
+  const rawMsg = err && err.message ? redactSecrets(String(err.message)) : "";
   if (rawMsg) console.error("[SafeError]", rawMsg);
   const clientMsg = isDev && rawMsg ? rawMsg : fallbackMessage;
   return sendJson(res, status, { ok: false, error: clientMsg });
