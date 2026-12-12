@@ -735,37 +735,40 @@ html[data-mood="partner"] .stage-viewport.is-speaking #threeHeartBg {
 html[data-mood="study"] .partner-ambient-field { display: none; }
 html[data-mood="partner"] .study-ambient-field { display: none; }
 
-.broken-heart-star {
+.loving-heart-star {
   position: absolute;
   pointer-events: none;
   will-change: transform, opacity, filter;
-  animation: starSparkle var(--sparkle-dur, 3.2s) ease-in-out infinite;
+  animation: heartStarSparkle var(--sparkle-dur, 3.2s) ease-in-out infinite;
   animation-delay: var(--sparkle-delay, 0s);
 }
 
-.broken-heart-star .star-shard-pink {
-  fill: #DB2777;
+.loving-heart-star .star-heart-core {
+  fill: url(#lovingStarHeartGrad);
+  stroke: #FBCFE8;
+  stroke-width: 0.55;
 }
 
-.broken-heart-star .star-shard-gold {
-  fill: #E5A99C;
+.loving-heart-star .star-heart-glint {
+  fill: #FFF1F2;
+  opacity: 0.85;
 }
 
-@keyframes starSparkle {
+@keyframes heartStarSparkle {
   0%, 100% {
-    opacity: 0.16;
-    transform: scale(0.72) rotate(-6deg);
-    filter: drop-shadow(0 0 3px rgba(236, 72, 153, 0.35));
+    opacity: 0.34;
+    transform: scale(0.80) rotate(-4deg);
+    filter: brightness(1.08) drop-shadow(0 0 5px rgba(236, 72, 153, 0.50));
   }
   45% {
-    opacity: 0.96;
-    transform: scale(1.18) rotate(5deg);
-    filter: drop-shadow(0 0 11px rgba(229, 169, 156, 0.85)) drop-shadow(0 0 16px rgba(236, 72, 153, 0.7));
+    opacity: 1;
+    transform: scale(1.20) rotate(4deg);
+    filter: brightness(1.45) drop-shadow(0 0 11px rgba(236, 72, 153, 0.88)) drop-shadow(0 0 18px rgba(244, 114, 182, 0.72));
   }
   70% {
-    opacity: 0.38;
-    transform: scale(0.86) rotate(-2deg);
-    filter: drop-shadow(0 0 5px rgba(236, 72, 153, 0.45));
+    opacity: 0.58;
+    transform: scale(0.94) rotate(-2deg);
+    filter: brightness(1.22) drop-shadow(0 0 7px rgba(244, 114, 182, 0.62));
   }
 }
 
@@ -1086,69 +1089,42 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
   overflow: visible;
   transform-origin: center;
   will-change: transform, filter;
-  animation: heartBreakLoop 2.2s infinite ease-in-out;
+  animation: heartBeatGlow 1.35s infinite ease-in-out;
 }
-.vani-heart-svg .heart-shard {
-  fill: #EC4899;
-  stroke: #E5A99C;
-  stroke-width: 1.15;
+.vani-heart-svg .heart-whole-core {
+  fill: url(#lovingHeartGrad);
+  stroke: #FBCFE8;
+  stroke-width: 1.05;
   stroke-linejoin: round;
-  transform-box: fill-box;
-  will-change: transform, opacity;
 }
-.vani-heart-svg .heart-shard-left {
-  transform-origin: 95% 75%;
-  animation: heartShardLeftBreak 2.2s infinite ease-in-out;
+.vani-heart-svg .heart-whole-sheen {
+  fill: none;
+  stroke: rgba(255, 241, 242, 0.92);
+  stroke-width: 1.75;
+  stroke-linecap: round;
 }
-.vani-heart-svg .heart-shard-right {
-  transform-origin: 5% 75%;
-  animation: heartShardRightBreak 2.2s infinite ease-in-out;
-}
-.vani-heart-svg .heart-frag {
-  fill: #E5A99C;
-  stroke: #EC4899;
-  stroke-width: 0.65;
-  transform-box: fill-box;
-  transform-origin: center;
-  will-change: transform, opacity;
-}
-.vani-heart-svg .heart-shard-frag-1 { animation: heartFrag1Break 2.2s infinite ease-in-out; }
-.vani-heart-svg .heart-shard-frag-2 { animation: heartFrag2Break 2.2s infinite ease-in-out; }
-.vani-heart-svg .heart-shard-frag-3 { animation: heartFrag3Break 2.2s infinite ease-in-out; }
 
-@keyframes heartBreakLoop {
-  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.58)); }
-  12%      { transform: scale(1.13); filter: drop-shadow(0 0 11px rgba(236, 72, 153, 0.88)) drop-shadow(0 0 6px rgba(229, 169, 156, 0.90)); }
-  20%      { transform: scale(1); filter: drop-shadow(0 0 7px rgba(229, 169, 156, 0.72)); }
-  52%      { transform: scale(1.03); filter: drop-shadow(0 0 9px rgba(236, 72, 153, 0.65)); }
-  80%      { transform: scale(0.98); filter: drop-shadow(0 0 5px rgba(229, 169, 156, 0.55)); }
-}
-@keyframes heartShardLeftBreak {
-  0%, 20%, 84%, 100% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-  36%                { transform: translate(-2.6px, 0.8px) rotate(-8deg); opacity: 0.96; }
-  56%                { transform: translate(-4.6px, 2.0px) rotate(-14deg); opacity: 0.68; }
-  72%                { transform: translate(-1.8px, 0.6px) rotate(-5deg); opacity: 0.88; }
-}
-@keyframes heartShardRightBreak {
-  0%, 20%, 84%, 100% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-  36%                { transform: translate(2.6px, 1.0px) rotate(8deg); opacity: 0.96; }
-  56%                { transform: translate(4.6px, 2.2px) rotate(14deg); opacity: 0.68; }
-  72%                { transform: translate(1.8px, 0.8px) rotate(5deg); opacity: 0.88; }
-}
-@keyframes heartFrag1Break {
-  0%, 18%, 82%, 100% { transform: translate(0, 0) scale(0.4) rotate(0deg); opacity: 0; }
-  34%                { transform: translate(-1.2px, -3.2px) scale(1) rotate(-18deg); opacity: 0.95; }
-  58%                { transform: translate(-2.8px, -5.2px) scale(0.85) rotate(-32deg); opacity: 0.25; }
-}
-@keyframes heartFrag2Break {
-  0%, 18%, 82%, 100% { transform: translate(0, 0) scale(0.4) rotate(0deg); opacity: 0; }
-  36%                { transform: translate(2.0px, -1.5px) scale(1) rotate(22deg); opacity: 0.92; }
-  58%                { transform: translate(3.6px, 0.6px) scale(0.8) rotate(38deg); opacity: 0.22; }
-}
-@keyframes heartFrag3Break {
-  0%, 18%, 82%, 100% { transform: translate(0, 0) scale(0.4) rotate(0deg); opacity: 0; }
-  36%                { transform: translate(-0.8px, 2.8px) scale(1) rotate(-14deg); opacity: 0.90; }
-  58%                { transform: translate(-1.6px, 4.8px) scale(0.75) rotate(-28deg); opacity: 0.20; }
+@keyframes heartBeatGlow {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1.18) drop-shadow(0 0 6px rgba(236, 72, 153, 0.65));
+  }
+  18% {
+    transform: scale(1.22);
+    filter: brightness(1.36) drop-shadow(0 0 11px rgba(236, 72, 153, 0.90)) drop-shadow(0 0 8px rgba(244, 114, 182, 0.82));
+  }
+  32% {
+    transform: scale(1.06);
+    filter: brightness(1.24) drop-shadow(0 0 7px rgba(236, 72, 153, 0.72));
+  }
+  46% {
+    transform: scale(1.18);
+    filter: brightness(1.32) drop-shadow(0 0 10px rgba(244, 63, 94, 0.85)) drop-shadow(0 0 7px rgba(244, 114, 182, 0.75));
+  }
+  70% {
+    transform: scale(1);
+    filter: brightness(1.18) drop-shadow(0 0 6px rgba(236, 72, 153, 0.65));
+  }
 }
 
 html[data-mood="study"] .vani-book-loader { display: block; }

@@ -3878,17 +3878,17 @@
   }
 
   // -------------------------------------------------------------------------
-  // Mode Ambient Backgrounds (Partner Broken-Heart Stars & Study Code Streams)
+  // Mode Ambient Backgrounds (Partner Bright Heart Stars & Study Code Streams)
   // -------------------------------------------------------------------------
   const stageViewportEl = $("stageViewport");
   const ambientZoneLeft = $("ambientZoneLeft");
   const ambientZoneRight = $("ambientZoneRight");
   let lastAmbientGeometry = null;
 
-  const BROKEN_HEART_STAR_SVG =
+  const LOVING_HEART_STAR_SVG =
     `<svg viewBox="0 0 28 24" aria-hidden="true">` +
-    `<path class="star-shard-pink" d="M14 6.5 C12.4 3.8, 9.2 2.4, 6.2 3.2 C2.8 4.2, 1.2 7.6, 2.0 11.4 C2.8 15.6, 7.6 19.6, 13.4 22.8 L14.8 18.2 L12.3 14.6 L15.2 10.6 L14 6.5 Z"/>` +
-    `<path class="star-shard-gold" d="M15.4 6.5 C17.0 3.8, 20.2 2.4, 23.2 3.2 C26.6 4.2, 28.0 7.6, 27.2 11.4 C26.4 15.6, 21.6 19.6, 15.8 22.8 L16.2 18.2 L13.8 14.6 L16.6 10.6 L15.4 6.5 Z"/>` +
+    `<path class="star-heart-core" d="M14 21.8C13.6 21.5 2.4 14.8 2.4 8.2C2.4 4.6 5.2 2.2 8.6 2.2C10.9 2.2 12.9 3.4 14.0 5.1C15.1 3.4 17.1 2.2 19.4 2.2C22.8 2.2 25.6 4.6 25.6 8.2C25.6 14.8 14.4 21.5 14 21.8Z"/>` +
+    `<circle class="star-heart-glint" cx="8.2" cy="6.8" r="1.35"/>` +
     `</svg>`;
 
   const STUDY_CODE_SNIPPETS = [
@@ -3923,14 +3923,14 @@
     for (let i = 0; i < starPositions.length; i++) {
       const sp = starPositions[i];
       const star = document.createElement("div");
-      star.className = "broken-heart-star";
+      star.className = "loving-heart-star";
       star.style.left = `${(sp.left + seedOffset * 5) % 86}%`;
       star.style.top = `${sp.top}%`;
       star.style.width = `${sp.size}px`;
       star.style.height = `${Math.round(sp.size * 0.86)}px`;
       star.style.setProperty("--sparkle-dur", `${sp.dur}s`);
       star.style.setProperty("--sparkle-delay", `-${(sp.delay + seedOffset * 0.4).toFixed(2)}s`);
-      star.innerHTML = BROKEN_HEART_STAR_SVG;
+      star.innerHTML = LOVING_HEART_STAR_SVG;
       partnerField.appendChild(star);
     }
 
