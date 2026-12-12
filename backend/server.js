@@ -278,9 +278,9 @@ function runWithTimeout(promise, ms, message) {
 }
 
 /** Synthesize inline reply audio with a bounded ceiling so slow TTS falls back cleanly without blocking text delivery. */
-async function synthesizeInlineSpeech(text, timeoutMs = 20000) {
+async function synthesizeInlineSpeech(text, timeoutMs = 20000, options = {}) {
   return runWithTimeout(
-    voice.synthesizeSpeech(text),
+    voice.synthesizeSpeech(text, options),
     timeoutMs,
     `Inline TTS exceeded ${timeoutMs}ms`
   ).catch((err) => {
@@ -289,26 +289,35 @@ async function synthesizeInlineSpeech(text, timeoutMs = 20000) {
   });
 }
 
-/** Synthesize only the first sentence inline (~1-2s latency) and return remaining sentences for parallel client pre-fetch. */
-async function prepareFirstSentenceVoice(replyText, shouldSpeak) {
+/** Synthesize only the first sentence inline (~1-2s latency) with prosody mapping, returning remaining sentences & tones for parallel client pre-fetch. */
+async function prepareFirstSentenceVoice(replyText, shouldSpeak, mood = "partner") {
   let audioBase64 = null;
   let audioMime = null;
   let audioFallback = false;
   let engine = voice.getActiveVoiceEngine();
   let remainingSentences = [];
+  let remainingSentenceTones = [];
 
   if (!shouldSpeak || !replyText) {
-    return { audioBase64, audioMime, audioFallback, engine, remainingSentences };
+    return { audioBase64, audioMime, audioFallback, engine, remainingSentences, remainingSentenceTones };
   }
 
-  const sentences = typeof voice.splitSentencesForSpeech === "function"
-    ? voice.splitSentencesForSpeech(replyText)
-    : [replyText];
-  const firstSentence = sentences[0] || "";
-  remainingSentences = sentences.slice(1);
+  const items = typeof voice.splitSentencesWithProsody === "function"
+    ? voice.splitSentencesWithProsody(replyText, mood)
+    : (typeof voice.splitSentencesForSpeech === "function"
+      ? voice.splitSentencesForSpeech(replyText).map((t) => ({ text: t, tone: "" }))
+      : [{ text: replyText, tone: "" }]);
 
-  if (firstSentence) {
-    const tts = await synthesizeInlineSpeech(firstSentence, 14000);
+  const firstItem = items[0] || { text: "", tone: "" };
+  const restItems = items.slice(1);
+  remainingSentences = restItems.map((it) => it.text);
+  remainingSentenceTones = restItems.map((it) => it.tone || "");
+
+  if (firstItem.text) {
+    const tts = await synthesizeInlineSpeech(firstItem.text, 14000, {
+      mood,
+      tone: firstItem.tone,
+    });
     engine = tts.engine;
     audioFallback = !tts.buffer;
     if (tts.buffer) {
@@ -316,9 +325,17 @@ async function prepareFirstSentenceVoice(replyText, shouldSpeak) {
       audioMime = tts.mime;
     } else {
       remainingSentences = [];
+      remainingSentenceTones = [];
     }
   }
-  return { audioBase64, audioMime, audioFallback, engine, remainingSentences };
+  return {
+    audioBase64,
+    audioMime,
+    audioFallback,
+    engine,
+    remainingSentences,
+    remainingSentenceTones,
+  };
 }
 
 async function updatePingOnce() {
@@ -773,13 +790,16 @@ async function handleRequest(req, res) {
         console.warn("[Server /api/chat recovery]", err.message);
         return "Jaan, the connection took a little longer than usual. Please send that once more!";
       });
-      const vData = await prepareFirstSentenceVoice(reply, shouldSpeak);
+      const ttsSource = brain._lastVoiceTtsSource || reply;
+      brain._lastVoiceTtsSource = null;
+      const vData = await prepareFirstSentenceVoice(ttsSource, shouldSpeak, brain.mood);
       return sendJson(res, 200, {
         reply,
         audioBase64: vData.audioBase64,
         audioMime: vData.audioMime,
         audioFallback: vData.audioFallback,
         remainingSentences: vData.remainingSentences,
+        remainingSentenceTones: vData.remainingSentenceTones,
         voiceEngine: vData.engine,
         model: brain.currentModel,
         mood: brain.mood,
@@ -812,20 +832,23 @@ async function handleRequest(req, res) {
       }
       const resData = await runWithTimeout(
         brain.askAudio(audioBase64, mimeType),
-        32000,
-        "Voice request timed out after 32s"
+        24000,
+        "Voice request timed out after 24s"
       ).catch((err) => {
         console.warn("[Server /api/voice-chat recovery]", err.message);
         return {
-          silence: false,
-          heard: "(Voice message)",
-          reply: "Jaan, my voice link took too long just now. Say that again please!",
+          silence: true,
+          timedOut: true,
+          heard: "",
+          reply: "",
         };
       });
       if (resData.silence) {
-        return sendJson(res, 200, { silence: true });
+        return sendJson(res, 200, { silence: true, timedOut: Boolean(resData.timedOut) });
       }
-      const vData = await prepareFirstSentenceVoice(resData.reply, shouldSpeak);
+      const ttsSource = resData.ttsText || brain._lastVoiceTtsSource || resData.reply;
+      brain._lastVoiceTtsSource = null;
+      const vData = await prepareFirstSentenceVoice(ttsSource, shouldSpeak, brain.mood);
       return sendJson(res, 200, {
         silence: false,
         heard: resData.heard,
@@ -834,6 +857,7 @@ async function handleRequest(req, res) {
         audioMime: vData.audioMime,
         audioFallback: vData.audioFallback,
         remainingSentences: vData.remainingSentences,
+        remainingSentenceTones: vData.remainingSentenceTones,
         voiceEngine: vData.engine,
         model: brain.currentModel,
       });
@@ -850,7 +874,10 @@ async function handleRequest(req, res) {
         res.writeHead(204, SECURITY_HEADERS);
         return res.end();
       }
-      const tts = await voice.synthesizeSpeech(text);
+      const tts = await voice.synthesizeSpeech(text, {
+        tone: body.tone ? String(body.tone).trim() : "",
+        mood: body.mood ? String(body.mood).trim() : brain.mood,
+      });
       if (!tts.buffer) {
         return sendJson(res, 200, { fallback: true, text, engine: tts.engine });
       }
@@ -863,6 +890,19 @@ async function handleRequest(req, res) {
       return res.end(tts.buffer);
     } catch (err) {
       return sendJson(res, 500, { error: err.message });
+    }
+  }
+
+  if (pathname === "/api/voice-interrupt" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const outcome = brain.recordInterruptedSpokenContext({
+        spokenPrefix: String(body.spokenPrefix || ""),
+        mode: body.mood || brain.mood,
+      });
+      return sendJson(res, 200, outcome);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
     }
   }
 

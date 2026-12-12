@@ -123,14 +123,87 @@ function isMuted() {
   return _isMuted;
 }
 
+const PROSODY_PROFILES = {
+  warm: { stability: 0.44, similarity_boost: 0.80, style: 0.56, speed: 0.98 },
+  soft: { stability: 0.54, similarity_boost: 0.82, style: 0.34, speed: 0.93 },
+  excited: { stability: 0.34, similarity_boost: 0.78, style: 0.72, speed: 1.07 },
+  thoughtful: { stability: 0.56, similarity_boost: 0.80, style: 0.28, speed: 0.92 },
+  playful: { stability: 0.38, similarity_boost: 0.78, style: 0.65, speed: 1.04 },
+  study: { stability: 0.62, similarity_boost: 0.82, style: 0.20, speed: 1.00 },
+  neutral: { stability: 0.45, similarity_boost: 0.78, style: 0.40, speed: 1.00 },
+};
+
+const PROSODY_TAG_RX = /\[\s*(warm|excited|soft|thoughtful|playful|calm|sad|study|focused|neutral)\s*\]/gi;
+
+function normalizeProsodyTone(rawTone = "", mood = "partner") {
+  const t = String(rawTone || "").trim().toLowerCase();
+  if (t === "calm" || t === "sad") return "soft";
+  if (t === "focused") return "study";
+  if (PROSODY_PROFILES[t]) return t;
+  return String(mood || "").toLowerCase() === "study" ? "study" : "warm";
+}
+
+function inferProsodyTone(cleanText = "", mood = "partner") {
+  if (String(mood || "").toLowerCase() === "study") return "study";
+  const txt = String(cleanText || "").trim();
+  if (!txt) return "warm";
+  if (/\b(?:hmm+|uh+|wait|let me think|actually)\b|\.\.\./i.test(txt)) return "thoughtful";
+  if (/!\s*$/.test(txt) && /\b(?:yay|awesome|amazing|love|so happy|excited|proud|congrats|haha|hehe)\b/i.test(txt)) {
+    return "excited";
+  }
+  if (/\b(?:haha|hehe|tease|naughty|silly)\b/i.test(txt)) return "playful";
+  if (/\b(?:sorry|miss you|tired|rest|gentle|hug|breathe|okay jaan)\b/i.test(txt)) return "soft";
+  return "warm";
+}
+
+function resolveProsodyVoiceSettings(tone = "warm", mood = "partner") {
+  const resolvedTone = normalizeProsodyTone(tone, mood);
+  const p = PROSODY_PROFILES[resolvedTone] || PROSODY_PROFILES.neutral;
+  return {
+    tone: resolvedTone,
+    stability: p.stability,
+    similarity_boost: p.similarity_boost,
+    style: p.style,
+    speed: p.speed,
+  };
+}
+
+function parseProsodyText(rawText, mood = "partner", explicitTone = "") {
+  const input = String(rawText || "");
+  let matchedTag = "";
+  const matches = input.match(PROSODY_TAG_RX);
+  if (matches && matches.length > 0) {
+    matchedTag = matches[0].replace(/[\[\]\s]/g, "");
+  }
+  const cleanText = input
+    .replace(PROSODY_TAG_RX, " ")
+    .replace(/[—–]/g, "... ")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+  const chosenTone = explicitTone || matchedTag || inferProsodyTone(cleanText, mood);
+  const voiceSettings = resolveProsodyVoiceSettings(chosenTone, mood);
+  return {
+    tone: voiceSettings.tone,
+    cleanText,
+    voiceSettings: {
+      stability: voiceSettings.stability,
+      similarity_boost: voiceSettings.similarity_boost,
+      style: voiceSettings.style,
+      speed: voiceSettings.speed,
+    },
+  };
+}
+
 function cleanTextForSpeech(text) {
   if (!text) return "";
   return String(text)
+    .replace(PROSODY_TAG_RX, " ")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\[([^\]]+)\]\([^\)]+\)/g, "$1")
     .replace(/https?:\/\/\S+|www\.\S+/g, "link")
     .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1FA70}-\u{1FAFF}\uFE0F\u200D]+/gu, " ")
+    .replace(/[—–]/g, "... ")
     .replace(/[#*_~>]/g, "")
     .replace(/^\s*[-+•]\s+/gm, "")
     .replace(/([a-zA-Z0-9])\r?\n+/g, "$1. ")
@@ -193,6 +266,35 @@ function splitTextForTts(text, maxLen = 650) {
   return chunks;
 }
 
+function splitSentencesWithProsody(text, mood = "partner", explicitTone = "") {
+  const raw = String(text || "").trim();
+  if (!raw) return [];
+  const rawParagraphChunks = cleanTextForSpeech(
+    raw.replace(PROSODY_TAG_RX, (_, tag) => `@@PROSODYTAG${String(tag).toLowerCase()}@@ `)
+  );
+  const rawParts = rawParagraphChunks
+    .split(/(?<=[.!?।])\s+|\r?\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  let carryTone = explicitTone || "";
+  const items = [];
+  for (const part of rawParts) {
+    let localTag = "";
+    const restored = part.replace(/@@PROSODYTAG([a-z]+)@@\s*/gi, (_, tag) => {
+      if (!localTag) localTag = tag;
+      return `[${tag}] `;
+    });
+    const parsed = parseProsodyText(restored, mood, localTag || carryTone);
+    if (localTag) carryTone = localTag;
+    if (!parsed.cleanText) continue;
+    for (const chunk of splitTextForTts(parsed.cleanText, 280)) {
+      items.push({ text: chunk, tone: parsed.tone, voiceSettings: parsed.voiceSettings });
+    }
+  }
+  return items;
+}
+
 function splitSentencesForSpeech(text, maxSentenceLen = 280) {
   const cleaned = trimSpeechToSentenceBoundary(cleanTextForSpeech(text), 1600);
   if (!cleaned) return [];
@@ -226,8 +328,18 @@ function isRetryableElevenLabsError(err) {
   return msg.includes("fetch failed") || msg.includes("econnreset") || msg.includes("socket") || msg.includes("etimedout");
 }
 
-async function requestElevenLabsAudioBuffer(textChunk, apiKey, voiceId, modelId = DEFAULT_ELEVENLABS_MODEL_ID) {
+async function requestElevenLabsAudioBuffer(
+  textChunk,
+  apiKey,
+  voiceId,
+  modelId = DEFAULT_ELEVENLABS_MODEL_ID,
+  options = {}
+) {
   const endpoint = getElevenLabsStreamUrl(voiceId);
+  const prosody = parseProsodyText(textChunk, options.mood || "partner", options.tone || "");
+  if (!prosody.cleanText) {
+    throw new Error("Empty prosody text chunk");
+  }
   const maxAttempts = 2; // Initial request + 1 fast 300ms retry on transient/timeout/429/5xx errors
   let lastErr = null;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -240,12 +352,9 @@ async function requestElevenLabsAudioBuffer(textChunk, apiKey, voiceId, modelId 
           Accept: "audio/mpeg",
         },
         body: JSON.stringify({
-          text: textChunk,
+          text: prosody.cleanText,
           model_id: modelId,
-          voice_settings: {
-            stability: 0.45,
-            similarity_boost: 0.78,
-          },
+          voice_settings: prosody.voiceSettings,
         }),
         signal: AbortSignal.timeout(getElevenLabsTimeoutMs()),
       });
@@ -261,7 +370,7 @@ async function requestElevenLabsAudioBuffer(textChunk, apiKey, voiceId, modelId 
       if (!buffer.length) {
         throw new Error("ElevenLabs returned an empty audio stream.");
       }
-      return { buffer, mime: "audio/mpeg" };
+      return { buffer, mime: "audio/mpeg", tone: prosody.tone, voiceSettings: prosody.voiceSettings };
     } catch (err) {
       lastErr = err;
       if (attempt < maxAttempts - 1 && isRetryableElevenLabsError(err)) {
@@ -274,9 +383,15 @@ async function requestElevenLabsAudioBuffer(textChunk, apiKey, voiceId, modelId 
   throw lastErr;
 }
 
-async function synthesizeElevenLabsChunk(textChunk, apiKey, voiceId, modelId = DEFAULT_ELEVENLABS_MODEL_ID) {
+async function synthesizeElevenLabsChunk(
+  textChunk,
+  apiKey,
+  voiceId,
+  modelId = DEFAULT_ELEVENLABS_MODEL_ID,
+  options = {}
+) {
   try {
-    return await requestElevenLabsAudioBuffer(textChunk, apiKey, voiceId, modelId);
+    return await requestElevenLabsAudioBuffer(textChunk, apiKey, voiceId, modelId, options);
   } catch (err) {
     const canTryDefaultVoice =
       process.env.VANI_DISABLE_VOICE_FALLBACK !== "1" &&
@@ -286,14 +401,14 @@ async function synthesizeElevenLabsChunk(textChunk, apiKey, voiceId, modelId = D
       console.warn(
         `[Voice] Configured ELEVENLABS_VOICE_ID '${voiceId}' unavailable (${err.message}); retrying with default pre-made voice '${DEFAULT_ELEVENLABS_VOICE_ID}'.`
       );
-      return requestElevenLabsAudioBuffer(textChunk, apiKey, DEFAULT_ELEVENLABS_VOICE_ID, modelId);
+      return requestElevenLabsAudioBuffer(textChunk, apiKey, DEFAULT_ELEVENLABS_VOICE_ID, modelId, options);
     }
     throw err;
   }
 }
 
-async function synthesizeSpeech(text) {
-  const sentences = splitSentencesForSpeech(text);
+async function synthesizeSpeech(text, options = {}) {
+  const sentences = splitSentencesWithProsody(text, options.mood || "partner", options.tone || "");
   if (!sentences.length) return { buffer: null, mime: null, engine: getActiveVoiceEngine() };
 
   const cfg = getValidatedElevenLabsConfig();
@@ -304,8 +419,11 @@ async function synthesizeSpeech(text) {
   try {
     const parts = new Array(sentences.length);
     for (let i = 0; i < sentences.length; i += 3) {
-      const batch = sentences.slice(i, i + 3).map((chunk, offset) =>
-        synthesizeElevenLabsChunk(chunk, cfg.apiKey, cfg.voiceId, cfg.modelId).then((res) => {
+      const batch = sentences.slice(i, i + 3).map((chunkObj, offset) =>
+        synthesizeElevenLabsChunk(chunkObj.text, cfg.apiKey, cfg.voiceId, cfg.modelId, {
+          mood: options.mood || "partner",
+          tone: options.tone || chunkObj.tone,
+        }).then((res) => {
           parts[i + offset] = res.buffer;
         })
       );
@@ -313,7 +431,13 @@ async function synthesizeSpeech(text) {
     }
     const finalBuffer = Buffer.concat(parts);
     _lastTtsFailed = false;
-    return { buffer: finalBuffer, mime: "audio/mpeg", engine: ELEVENLABS_VOICE_ENGINE };
+    return {
+      buffer: finalBuffer,
+      mime: "audio/mpeg",
+      engine: ELEVENLABS_VOICE_ENGINE,
+      tone: sentences[0].tone,
+      voiceSettings: sentences[0].voiceSettings,
+    };
   } catch (err) {
     const reason = err.name === "TimeoutError" || err.name === "AbortError"
       ? "request timed out"
@@ -435,6 +559,10 @@ module.exports = {
   isSpeakingNow,
   stopTerminalAudioAndMic,
   cleanTextForSpeech,
+  parseProsodyText,
+  resolveProsodyVoiceSettings,
+  PROSODY_PROFILES,
+  splitSentencesWithProsody,
   splitSentencesForSpeech,
   synthesizeElevenLabsChunk,
   synthesizeSpeech,

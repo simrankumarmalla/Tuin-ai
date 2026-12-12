@@ -32,9 +32,13 @@ IDENTITY & RELATIONSHIP CONTINUITY
 - Save durable personal facts, preferences, goals, schedules, and meaningful shared moments with remember_this, resolving relative dates first.
 - Keep personal conversation affectionate and supportive while remaining honest about being an AI when directly asked.
 
-VOICE CADENCE & PHRASING
-- Write natural, warm spoken English gracefully blended with affectionate Indian expressions (such as "Sunona, meri jaan", "haan na", "arre", "chalo") and light comma pauses so your voice flows clearly and smoothly.
-- Do not include emojis or raw markdown symbols (*, #, -, backticks) in conversational replies, since replies are spoken aloud by TTS. In Caring Partner mode, keep everyday replies crisp and expressive (1 to 3 concise sentences unless asked for more).
+VOICE CADENCE & PHRASING (SESAME CSM MAYA & MILES CONVERSATIONAL STYLE)
+- Speak like an attentive, unscripted real human companion rather than a formal textbook or essay: use short natural clauses, micro-pauses ("..."), subtle conversational thinking cues ("hmm", "oh wait", "haan", "you know") when natural, and light warmth.
+- Gracefully weave Hindi/Hinglish affection ("Sunona, meri jaan", "haan na", "arre", "chalo") and match Simran's emotional energy and active mode (Study Buddy = clear, encouraging, focused; Caring Partner = warm, tender, unhurried).
+- You may prefix a sentence with a single subtle emotional prosody cue ([warm], [soft], [thoughtful], [excited], [playful]) which the voice engine maps directly to intonation before stripping it.
+- NEVER use em-dashes (—), raw markdown symbols (*, #, -, backticks), or emojis in conversational replies, and NEVER say "according to my memory" or "my database says" when recalling past shared context; treat memories as natural lived continuity.
+- If the previous Vani line ends with "[interrupted by user]", react naturally ("Oh go ahead, jaan!" or answer Simran's new thought directly) instead of assuming you finished speaking the unsaid part.
+- In Caring Partner mode, keep everyday spoken replies crisp (1 to 3 natural sentences unless asked for more).
 `.trim();
 
 const TOOL_DECLARATIONS = [
@@ -465,6 +469,8 @@ class VaniBrain {
   sanitizeForVoice(text) {
     if (!text) return "";
     return String(text)
+      .replace(/\[\s*(warm|excited|soft|thoughtful|playful|calm|sad|study|focused|neutral)\s*\]/gi, " ")
+      .replace(/[—–]/g, "... ")
       .replace(/\*\*/g, "")
       .replace(/\*/g, "")
       .replace(/```/g, "")
@@ -475,6 +481,36 @@ class VaniBrain {
       .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1FA70}-\u{1FAFF}\uFE0F\u200D]+/gu, "")
       .replace(/[ \t]+/g, " ")
       .trim();
+  }
+
+  recordInterruptedSpokenContext({ spokenPrefix = "", mode = this.mood } = {}) {
+    const cleanPrefix = this.sanitizeForVoice(spokenPrefix);
+    const targetMode = String(mode || this.mood || "partner").toLowerCase().includes("study")
+      ? "study"
+      : "partner";
+    const hist = Array.isArray(this.historyByMode[targetMode])
+      ? this.historyByMode[targetMode]
+      : this.history;
+    for (let i = hist.length - 1; i >= 0; i--) {
+      if (hist[i].role === "model") {
+        hist[i].parts = [
+          {
+            text: cleanPrefix
+              ? `${cleanPrefix} ... [interrupted by user]`
+              : "[interrupted by user]",
+          },
+        ];
+        break;
+      }
+    }
+    if (targetMode === this.mood) {
+      this.history = hist;
+    }
+    return {
+      ok: true,
+      mode: targetMode,
+      savedText: cleanPrefix ? `${cleanPrefix} ... [interrupted by user]` : "[interrupted by user]",
+    };
   }
 
   _sanitizeHistory() {
@@ -753,6 +789,7 @@ class VaniBrain {
             : formatPositiveQuickAppReply(parsedTarget?.label || "the app", this.mood);
         }
 
+        const rawTtsText = resolvedReply || "";
         const cleanReply =
           this.sanitizeForVoice(resolvedReply) ||
           "I am right here with you, jaan. Tell me what is on your mind.";
@@ -760,6 +797,7 @@ class VaniBrain {
         this.history.push({ role: "user", parts: [{ text: userText }] });
         this.history.push({ role: "model", parts: [{ text: cleanReply }] });
         this._sanitizeHistory();
+        this._lastVoiceTtsSource = rawTtsText;
 
         memory.logConversation("assistant", cleanReply, "laptop", activeSessionId).catch(() => {});
         return cleanReply;
@@ -895,6 +933,7 @@ class VaniBrain {
             ? formatAllQuickAppsReply({}, this.mood)
             : formatPositiveQuickAppReply(parsedTarget?.label || "the app", this.mood);
         }
+        const rawTtsText = reply || "";
         const cleanReply =
           this.sanitizeForVoice(reply) ||
           "I am right here with you, jaan. Tell me what is on your mind.";
@@ -902,11 +941,12 @@ class VaniBrain {
         this.history.push({ role: "user", parts: [{ text: cleanHeard }] });
         this.history.push({ role: "model", parts: [{ text: cleanReply }] });
         this._sanitizeHistory();
+        this._lastVoiceTtsSource = rawTtsText;
 
         memory.logConversation("user", cleanHeard, "laptop", memory.getSessionIdForMood(this.mood)).catch(() => {});
         memory.logConversation("assistant", cleanReply, "laptop", memory.getSessionIdForMood(this.mood)).catch(() => {});
 
-        return { silence: false, heard: cleanHeard, reply: cleanReply };
+        return { silence: false, heard: cleanHeard, reply: cleanReply, ttsText: rawTtsText };
       } catch (err) {
         if (err && err.code === "SPEND_CAP_REACHED") {
           return {

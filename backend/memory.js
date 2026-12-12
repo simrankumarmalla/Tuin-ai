@@ -593,7 +593,7 @@ class MemoryManager {
     });
 
     const lines = [
-      "\n=== [VANI'S RELEVANT MEMORY CONTEXT] ===",
+      "\n=== [IMPLICIT BACKGROUND KNOWLEDGE & CONTINUITY] ===",
       `- Current Local Date & Time: ${nowLocal}`,
       `- Partner Name: ${partnerName}`,
       `- Beloved User: ${userName} (${userBio})`,
@@ -602,7 +602,7 @@ class MemoryManager {
     ];
 
     if (memories && memories.length > 0) {
-      lines.push("\n=== [RELEVANT SAVED MEMORIES] ===");
+      lines.push("\n=== [IMPLICIT BACKGROUND KNOWLEDGE — WEAVE NATURALLY, NEVER MENTION 'MEMORY' OR 'DATABASE'] ===");
       for (const m of memories) {
         const ts = this.formatLocalTimestamp(m.created_at);
         lines.push(`- [${ts}] [${m.category}] (${m.memory_key}): ${m.content}`);
@@ -610,14 +610,14 @@ class MemoryManager {
     }
 
     if (recentStudies && recentStudies.length > 0) {
-      lines.push("\n=== [RECENT STUDY TIMELINE] ===");
+      lines.push("\n=== [RECENT STUDY ACTIVITY] ===");
       for (const s of recentStudies) {
         lines.push(`- [${this.formatLocalTimestamp(s.created_at)}] Studied '${s.topic}' for ${s.duration_minutes} minutes.`);
       }
     }
 
     if (recentConvs && recentConvs.length > 0) {
-      lines.push("\n=== [RECENT CONVERSATION TIMELINE ACROSS SESSIONS] ===");
+      lines.push("\n=== [RECENT CONVERSATION FLOW] ===");
       for (const c of recentConvs) {
         const ts = this.formatLocalTimestamp(c.created_at);
         const roleLabel = c.role === "user" ? userName : "Vani";
@@ -627,6 +627,7 @@ class MemoryManager {
       }
     }
 
+    lines.push("- Use these background facts naturally without ever saying 'according to my memory' or 'in my database'.");
     lines.push("===========================================================\n");
     return lines.join("\n");
   }

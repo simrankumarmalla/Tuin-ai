@@ -29,22 +29,28 @@
   let lipSeamY = 0.5940;
 
   let lastLipState = { openness: 0, upperLip: 0, lowerLip: 0, mid: 0, aa: 0, ee: 0, oo: 0, ff: 0, pp: 0 };
+  let isAttentiveListening = false;
+  let attentiveBlend = 0;
 
   window.vaniAudioLevel = 0;
   window.vaniAvatar = {
     setSpeaking(val) {
       isSpeaking = Boolean(val);
+      if (isSpeaking) isAttentiveListening = false;
       canvas.classList.toggle("is-speaking", isSpeaking);
       canvas.classList.toggle("is-idle", !isSpeaking);
     },
     setThinking(val) {
       isThinking = Boolean(val);
     },
+    setAttentiveListening(val) {
+      isAttentiveListening = Boolean(val);
+    },
     triggerBlinkForTest(progress = 0) {
       window._forcedBlink = progress;
     },
     getDebugState() {
-      return { restReady: texReady, isSpeaking, eyeGeo, lipSeamY, texW, texH, lip: { ...lastLipState } };
+      return { restReady: texReady, isSpeaking, isAttentiveListening, eyeGeo, lipSeamY, texW, texH, lip: { ...lastLipState } };
     },
   };
   canvas.classList.add("is-idle");
@@ -520,11 +526,16 @@
 
     const swayPhase = now * 0.0011;
     const talkAmp = isSpeaking ? (0.35 + (lip.openness || 0) * 0.85) : 0;
+    const audioRms = isSpeaking ? Math.max(0, Math.min(1, lip.audioLevel || window.vaniAudioLevel || 0)) : 0;
+    attentiveBlend += ((isAttentiveListening && !isSpeaking ? 1 : 0) - attentiveBlend) * Math.min(1, haloDt * 6.5);
     const headYaw = Math.sin(swayPhase * 0.82) * (0.014 + talkAmp * 0.012);
     const headPitch =
       Math.sin(swayPhase * 1.15) * 0.006 +
-      (isSpeaking ? Math.sin(now * 0.009) * (lip.openness || 0) * 0.010 : 0);
-    const headRoll = Math.sin(swayPhase * 0.65 + 0.5) * (0.022 + talkAmp * 0.014);
+      (isSpeaking ? Math.sin(now * 0.009) * (0.004 + audioRms * 0.014) : 0) -
+      attentiveBlend * 0.014;
+    const headRoll =
+      Math.sin(swayPhase * 0.65 + 0.5) * (0.022 + talkAmp * 0.014) +
+      attentiveBlend * 0.042;
 
     let blinkAmount = 0;
     if (typeof window._forcedBlink === "number" && window._forcedBlink > 0) {

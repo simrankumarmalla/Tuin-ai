@@ -454,11 +454,19 @@
   let blobRevokeCount = 0;
   let speechEpoch = 0;
   let lastAudioEvent = "none";
+  let voiceTurnSeq = 0;
+  let lastBargeInMs = null;
+  let interimSpeechText = "";
+  let recognitionRetryMs = 300;
+  let recognitionRestartTimer = null;
+  let activeSpeechWordPtr = 0;
+  let activeSpeechPlaybackPlan = null;
 
   let thinkingWatchdogTimer = null;
   let speakingWatchdogTimer = null;
   let listeningWatchdogTimer = null;
   let activeTurnAbortController = null;
+  let activeVoiceTurnAbortController = null;
   const activeSpeakAbortControllers = new Set();
   let recognitionRef = null;
 
@@ -521,16 +529,24 @@
     }
   }
 
-  function armListeningWatchdog() {
+  function armListeningWatchdog(expectedTurnSeq = voiceTurnSeq) {
     clearListeningWatchdog();
     listeningWatchdogTimer = setTimeout(() => {
       listeningWatchdogTimer = null;
+      if (expectedTurnSeq !== voiceTurnSeq) return;
       if (handsFreeActive && !micPausedByUser && isProcessingVoiceTurn) {
+        if (activeVoiceTurnAbortController) {
+          try {
+            activeVoiceTurnAbortController.abort(createAbortError("Listening watchdog recovered"));
+          } catch {}
+          activeVoiceTurnAbortController = null;
+        }
         isProcessingVoiceTurn = false;
         setDockState("listening", "Listening", "Recovered cleanly. Speak anytime.");
+        setVaniStatus("Listening");
         startUtteranceRecorder();
       }
-    }, getWatchdogMs());
+    }, Math.max(getWatchdogMs(), 26000));
   }
 
   function resetTurnQueue() {
@@ -606,7 +622,15 @@
     thinkingCount = 0;
     thinkingBar.classList.add("hidden");
     window.vaniAvatar?.setThinking(false);
+    window.vaniAvatar?.setAttentiveListening?.(false);
 
+    voiceTurnSeq += 1;
+    if (activeVoiceTurnAbortController) {
+      try {
+        activeVoiceTurnAbortController.abort(createUserStopError());
+      } catch {}
+      activeVoiceTurnAbortController = null;
+    }
     isVoicePlaybackActive = false;
     isProcessingVoiceTurn = false;
     clearListeningWatchdog();
@@ -1253,6 +1277,7 @@
     if (currentAudio.duration > 0 && activeCaptionWords.length > 0) {
       const prog = Math.min(1, currentAudio.currentTime / currentAudio.duration);
       const idx = Math.min(activeCaptionWords.length - 1, Math.floor(prog * activeCaptionWords.length));
+      activeSpeechWordPtr = idx;
       renderCaptions(activeCaptionWords, idx);
     }
     requestAnimationFrame(pumpAnalyser);
@@ -1267,15 +1292,74 @@
       .filter(Boolean);
   }
 
-  async function fetchSpeakBlobUrl(sentenceText, expectedEpoch) {
+  function buildSpeechPlaybackPlan(fullText, extraSentences = []) {
+    const firstItems = splitClientSentences(fullText);
+    const sentences = extraSentences.length > 0
+      ? [firstItems[0] || String(fullText || "").trim(), ...extraSentences].filter(Boolean)
+      : (firstItems.length > 0 ? firstItems : [String(fullText || "").trim()].filter(Boolean));
+    const totalChars = sentences.reduce((acc, s) => acc + s.length, 0) || 1;
+    return {
+      fullReply: String(fullText || "").trim(),
+      sentences,
+      completedChars: 0,
+      totalChars,
+      activeIndex: 0,
+    };
+  }
+
+  function computeSpokenPrefixSnapshot() {
+    const plan = activeSpeechPlaybackPlan;
+    const fullReply = (plan && plan.fullReply) || String(activeCaptionWords.join(" ") || activeSpokenText || "").trim();
+    if (!fullReply) {
+      return { spokenPrefix: "", spokenRatio: 0, fullReply: "", interrupted: true };
+    }
+    let chunkRatio = 0.35;
+    if (currentAudio && Number.isFinite(currentAudio.duration) && currentAudio.duration > 0.05) {
+      chunkRatio = Math.min(1, Math.max(0, (currentAudio.currentTime || 0) / currentAudio.duration));
+    } else if (activeCaptionWords.length > 0) {
+      chunkRatio = Math.min(1, Math.max(0, (activeSpeechWordPtr + 1) / activeCaptionWords.length));
+    }
+    if (!plan || !plan.sentences.length) {
+      const words = fullReply.split(/\s+/).filter(Boolean);
+      const keep = Math.max(1, Math.round(words.length * chunkRatio));
+      return {
+        spokenPrefix: words.slice(0, keep).join(" "),
+        spokenRatio: Math.round(chunkRatio * 1000) / 1000,
+        fullReply,
+        interrupted: true,
+      };
+    }
+    const activeSentence = plan.sentences[plan.activeIndex] || "";
+    const priorText = plan.sentences.slice(0, plan.activeIndex).join(" ").trim();
+    const activeWords = activeSentence.split(/\s+/).filter(Boolean);
+    const keepWords = activeWords.length > 0
+      ? Math.max(plan.activeIndex === 0 ? 1 : 0, Math.round(activeWords.length * chunkRatio))
+      : 0;
+    const partialChunk = activeWords.slice(0, keepWords).join(" ").trim();
+    const spokenPrefix = [priorText, partialChunk].filter(Boolean).join(" ").trim();
+    const overallRatio = Math.min(
+      1,
+      Math.max(0, (plan.completedChars + activeSentence.length * chunkRatio) / plan.totalChars)
+    );
+    return {
+      spokenPrefix,
+      spokenRatio: Math.round(overallRatio * 1000) / 1000,
+      fullReply,
+      interrupted: true,
+    };
+  }
+
+  async function fetchSpeakBlobUrl(sentenceText, expectedEpoch, prosodyTone = "") {
     if (!sentenceText || expectedEpoch !== speechEpoch) return null;
     try {
+      const payload = { text: sentenceText, mood: currentMood };
+      if (prosodyTone) payload.tone = prosodyTone;
       const res = await authFetchWithTimeout(
         "/api/speak",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: sentenceText }),
+          body: JSON.stringify(payload),
         },
         getSpeakTimeoutMs(),
         { trackAsTurn: false, trackAsSpeak: true }
@@ -1328,6 +1412,7 @@
         utter.onboundary = () => {
           if (myEpoch !== speechEpoch) return;
           wordPtr = Math.min(activeCaptionWords.length - 1, wordPtr + 1);
+          activeSpeechWordPtr = wordPtr;
           renderCaptions(activeCaptionWords, wordPtr);
         };
         utter.onpause = () => {
@@ -1360,12 +1445,14 @@
     audioBase64 = null,
     audioMime = "audio/wav",
     serverTtsFallback = false,
-    remainingSentences = []
+    remainingSentences = [],
+    remainingSentenceTones = []
   ) {
     if (isMuted || !text) return;
     stopSpeaking();
     const myEpoch = speechEpoch;
     isVoicePlaybackActive = true;
+    activeSpeechWordPtr = 0;
     syncComposerState();
 
     activeSpokenText = String(text || "").trim();
@@ -1375,6 +1462,10 @@
     const extraSentences = Array.isArray(remainingSentences)
       ? remainingSentences.map((s) => String(s || "").trim()).filter(Boolean)
       : [];
+    const extraTones = Array.isArray(remainingSentenceTones)
+      ? remainingSentenceTones.map((t) => String(t || "").trim())
+      : [];
+    activeSpeechPlaybackPlan = buildSpeechPlaybackPlan(activeSpokenText, extraSentences);
 
     try {
       if (audioBase64) {
@@ -1385,10 +1476,16 @@
         activeAudioBlobUrl = objUrl;
 
         // Immediately pre-fetch sentences 2..N in parallel while sentence 1 starts playing
-        const remainingTasks = extraSentences.map((s) => fetchSpeakBlobUrl(s, myEpoch));
+        const remainingTasks = extraSentences.map((s, idx) =>
+          fetchSpeakBlobUrl(s, myEpoch, extraTones[idx] || "")
+        );
         await playAudioUrl(objUrl, null, text, myEpoch, {
           isFinalInQueue: remainingTasks.length === 0,
         });
+        if (activeSpeechPlaybackPlan && activeSpeechPlaybackPlan.sentences[0]) {
+          activeSpeechPlaybackPlan.completedChars += activeSpeechPlaybackPlan.sentences[0].length;
+          activeSpeechPlaybackPlan.activeIndex = 1;
+        }
 
         for (let i = 0; i < remainingTasks.length; i++) {
           if (myEpoch !== speechEpoch) return;
@@ -1398,10 +1495,16 @@
             await speakWithBrowserTts(extraSentences.slice(i).join(" "), myEpoch);
             return;
           }
+          if (activeSpeechPlaybackPlan) {
+            activeSpeechPlaybackPlan.activeIndex = i + 1;
+          }
           activeAudioBlobUrl = nextUrl;
           await playAudioUrl(nextUrl, null, extraSentences[i], myEpoch, {
             isFinalInQueue: i === remainingTasks.length - 1,
           });
+          if (activeSpeechPlaybackPlan && extraSentences[i]) {
+            activeSpeechPlaybackPlan.completedChars += extraSentences[i].length;
+          }
         }
         return;
       }
@@ -1411,6 +1514,7 @@
       if (!serverTtsFallback) {
         const sentences = splitClientSentences(text);
         if (sentences.length > 0) {
+          activeSpeechPlaybackPlan = buildSpeechPlaybackPlan(activeSpokenText, sentences.slice(1));
           const chunkTasks = sentences.map((s) => fetchSpeakBlobUrl(s, myEpoch));
           for (let i = 0; i < chunkTasks.length; i++) {
             if (myEpoch !== speechEpoch) return;
@@ -1420,10 +1524,16 @@
               await speakWithBrowserTts(sentences.slice(i).join(" "), myEpoch);
               return;
             }
+            if (activeSpeechPlaybackPlan) {
+              activeSpeechPlaybackPlan.activeIndex = i;
+            }
             activeAudioBlobUrl = url;
             await playAudioUrl(url, null, sentences[i], myEpoch, {
               isFinalInQueue: i === chunkTasks.length - 1,
             });
+            if (activeSpeechPlaybackPlan && sentences[i]) {
+              activeSpeechPlaybackPlan.completedChars += sentences[i].length;
+            }
           }
           return;
         }
@@ -1684,7 +1794,8 @@
             data.audioBase64 || null,
             data.audioMime || "audio/wav",
             data.audioFallback === true,
-            Array.isArray(data.remainingSentences) ? data.remainingSentences : []
+            Array.isArray(data.remainingSentences) ? data.remainingSentences : [],
+            Array.isArray(data.remainingSentenceTones) ? data.remainingSentenceTones : []
           );
         } else {
           setVaniStatus(handsFreeActive ? "Listening" : "Online");
@@ -1981,6 +2092,62 @@
     return sum / ((endBin - startBin + 1) * 255);
   }
 
+  const MID_THOUGHT_END_RX =
+    /(?:\b(?:um+|uh+|er+|ah+|hmm+|like|so|and|but|or|because|cause|since|though|although|if|when|while|that|which|matlab|toh|aur|lekin|ki|ya|phir|mtlb|actually|basically|wait)\s*(?:\.\.\.|,)?|[,\-—]|\.\.\.)$/i;
+
+  function analyzeTranscriptTurnCompletion(rawInterim = "", { speechDurationMs = 0 } = {}) {
+    const clean = String(rawInterim || "").trim();
+    if (clean) {
+      if (MID_THOUGHT_END_RX.test(clean)) {
+        return { isMidThought: true, silenceHoldMs: 1450, reason: "mid-thought-filler" };
+      }
+      if (/[.?!]$/.test(clean) || clean.split(/\s+/).length >= 3) {
+        return { isMidThought: false, silenceHoldMs: 420, reason: "complete-turn" };
+      }
+      return { isMidThought: true, silenceHoldMs: 1300, reason: "short-fragment-grace" };
+    }
+    if (speechDurationMs > 0 && speechDurationMs < 650) {
+      return { isMidThought: true, silenceHoldMs: 1250, reason: "brief-burst-grace" };
+    }
+    return { isMidThought: false, silenceHoldMs: 440, reason: "complete-turn-acoustic" };
+  }
+
+  function triggerVoiceBargeIn({ immediateRestart = true } = {}) {
+    const startedAt = performance.now();
+    const snapshot = computeSpokenPrefixSnapshot();
+    const hadActiveAudio = Boolean(isSpeakingState || isVoicePlaybackActive || currentAudio || speechSimActive);
+
+    for (const ctrl of Array.from(activeSpeakAbortControllers)) {
+      try {
+        ctrl.abort(createUserStopError());
+      } catch {}
+    }
+    activeSpeakAbortControllers.clear();
+
+    window.vaniAvatar?.setAttentiveListening?.(false);
+    stopSpeaking();
+
+    if (hadActiveAudio && snapshot.spokenPrefix) {
+      authFetch("/api/voice-interrupt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          spokenPrefix: snapshot.spokenPrefix,
+          fullReply: snapshot.fullReply,
+          mood: currentMood,
+        }),
+        keepalive: true,
+      }).catch(() => {});
+    }
+
+    lastBargeInMs = Math.round((performance.now() - startedAt) * 100) / 100;
+    if (immediateRestart && handsFreeActive && !micPausedByUser && !isProcessingVoiceTurn) {
+      setDockState("recording", "Listening to you...", "Go ahead, I am all ears", micLiveLevel);
+      startUtteranceRecorder({ alreadySpeaking: true });
+    }
+    return { interrupted: hadActiveAudio, elapsedMs: lastBargeInMs, ...snapshot };
+  }
+
   function processRecordedUtterance(blob, forceSend = false) {
     const minBytes = forceSend ? 400 : 2500;
     if (!handsFreeActive || !blob || blob.size < minBytes) {
@@ -1988,14 +2155,28 @@
       return;
     }
 
+    clearListeningWatchdog();
+    if (activeVoiceTurnAbortController) {
+      try {
+        activeVoiceTurnAbortController.abort(createAbortError("Superseded by newer voice turn"));
+      } catch {}
+      activeVoiceTurnAbortController = null;
+    }
+
+    const myVoiceSeq = ++voiceTurnSeq;
+    const myVoiceAbort = new AbortController();
+    activeVoiceTurnAbortController = myVoiceAbort;
     isProcessingVoiceTurn = true;
-    armListeningWatchdog();
+    armListeningWatchdog(myVoiceSeq);
+
     const turnMood = currentMood;
+    interimSpeechText = "";
+    window.vaniAvatar?.setAttentiveListening?.(false);
     setDockState("calibrating", "Processing voice...", "Checking clarity; you can still type below anytime");
 
     const myTurnEpoch = responseEpoch;
     enqueueTurn(async () => {
-      if (myTurnEpoch !== responseEpoch) {
+      if (myTurnEpoch !== responseEpoch || myVoiceSeq !== voiceTurnSeq || myVoiceAbort.signal.aborted) {
         syncComposerState();
         return;
       }
@@ -2009,21 +2190,39 @@
       };
       try {
         const b64 = await blobToBase64(blob);
-        const res = await authFetchWithTimeout("/api/voice-chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            audioBase64: b64,
-            mood: turnMood,
-            mimeType: blob.type || "audio/webm",
-            speak: !isMuted,
-          }),
-        }, getWatchdogMs());
+        if (myVoiceSeq !== voiceTurnSeq || myVoiceAbort.signal.aborted) return;
+
+        const voiceTimeoutMs = Math.max(getWatchdogMs(), 32000);
+        const timer = setTimeout(() => {
+          try {
+            myVoiceAbort.abort(createAbortError("Voice link recovered"));
+          } catch {}
+        }, voiceTimeoutMs);
+
+        let res;
+        try {
+          res = await authFetch("/api/voice-chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              audioBase64: b64,
+              mood: turnMood,
+              mimeType: blob.type || "audio/webm",
+              speak: !isMuted,
+            }),
+            signal: myVoiceAbort.signal,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+
         const data = await res.json();
         releaseThinking();
-        if (myTurnEpoch !== responseEpoch) return;
+        if (myTurnEpoch !== responseEpoch || myVoiceSeq !== voiceTurnSeq) return;
 
-        if (data.silence && !forceSend) {
+        if (data.silence || data.timedOut) {
+          setDockState("listening", "Listening", "Speak anytime, jaan. I am right here.");
+          setVaniStatus(handsFreeActive ? "Listening" : "Online");
           return;
         }
         if (data.heard) {
@@ -2039,33 +2238,41 @@
             data.audioBase64 || null,
             data.audioMime || "audio/wav",
             data.audioFallback === true,
-            Array.isArray(data.remainingSentences) ? data.remainingSentences : []
+            Array.isArray(data.remainingSentences) ? data.remainingSentences : [],
+            Array.isArray(data.remainingSentenceTones) ? data.remainingSentenceTones : []
           );
         }
       } catch (err) {
         releaseThinking();
-        if (err?.userInterrupted || myTurnEpoch !== responseEpoch) {
+        if (err?.userInterrupted || myTurnEpoch !== responseEpoch || myVoiceSeq !== voiceTurnSeq) {
           return;
         }
-        const msg = isTimeoutOrAbortError(err)
-          ? "Voice link timed out, jaan. Listening again!"
-          : `Voice chat notice: ${err.message}`;
-        addChatBubble("VANI", msg, true, null, null, { mode: turnMood });
+        if (isTimeoutOrAbortError(err)) {
+          // Recover silently in the status bar without spamming chat history
+          setDockState("listening", "Voice link recovered", "Listening again cleanly...");
+          setVaniStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
+          return;
+        }
+        setDockState("listening", "Voice notice", String(err?.message || "Ready to listen again").slice(0, 72));
+        setVaniStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
       } finally {
         releaseThinking();
-        clearListeningWatchdog();
-        isProcessingVoiceTurn = false;
+        if (myVoiceSeq === voiceTurnSeq) {
+          clearListeningWatchdog();
+          if (activeVoiceTurnAbortController === myVoiceAbort) activeVoiceTurnAbortController = null;
+          isProcessingVoiceTurn = false;
+        }
         if (myTurnEpoch === responseEpoch && !isSpeakingState) {
           isVoicePlaybackActive = false;
         }
         syncComposerState();
-        if (handsFreeActive && !micPausedByUser) {
+        if (handsFreeActive && !micPausedByUser && myVoiceSeq === voiceTurnSeq) {
           setTimeout(() => {
             if (handsFreeActive && !micPausedByUser && !currentAudio && !isProcessingVoiceTurn) {
               setDockState("listening", "Listening", "Speak naturally. Background noise is filtered out.");
               startUtteranceRecorder();
             }
-          }, 250);
+          }, 220);
         }
       }
     });
@@ -2074,19 +2281,73 @@
   function bindSpeechRecognitionKeepAlive(rec) {
     recognitionRef = rec || null;
     if (!rec) return rec;
+    if (recognitionRestartTimer) {
+      clearTimeout(recognitionRestartTimer);
+      recognitionRestartTimer = null;
+    }
+    rec.onstart = () => {
+      recognitionRetryMs = 300;
+    };
+    rec.onresult = (ev) => {
+      recognitionRetryMs = 300;
+      try {
+        const resList = ev?.results;
+        if (resList && resList.length > 0) {
+          const last = resList[resList.length - 1];
+          const txt = last?.[0]?.transcript || "";
+          if (txt.trim()) interimSpeechText = txt.trim();
+        }
+      } catch {}
+    };
+    rec.onerror = (ev) => {
+      const code = String(ev?.error || "").toLowerCase();
+      if (code === "not-allowed" || code === "service-not-allowed") return;
+      if (code === "no-speech" || code === "network" || code === "audio-capture" || code === "aborted") {
+        recognitionRetryMs = Math.min(800, Math.max(300, Math.round(recognitionRetryMs * 1.6)));
+      }
+    };
     rec.onend = () => {
       if (handsFreeActive && !micPausedByUser && recognitionRef === rec) {
-        setTimeout(() => {
+        const delayMs = recognitionRetryMs;
+        if (recognitionRestartTimer) clearTimeout(recognitionRestartTimer);
+        recognitionRestartTimer = setTimeout(() => {
+          recognitionRestartTimer = null;
           if (handsFreeActive && !micPausedByUser && recognitionRef === rec) {
             try { rec.start(); } catch {}
           }
-        }, 120);
+        }, delayMs);
       }
     };
     return rec;
   }
 
-  function startUtteranceRecorder() {
+  function maybeStartInterimSpeechRecognizer() {
+    if (!handsFreeActive || micPausedByUser || recognitionRef) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    try {
+      const rec = new SR();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = "en-IN";
+      bindSpeechRecognitionKeepAlive(rec);
+      rec.start();
+    } catch {}
+  }
+
+  function stopInterimSpeechRecognizer() {
+    if (recognitionRestartTimer) {
+      clearTimeout(recognitionRestartTimer);
+      recognitionRestartTimer = null;
+    }
+    if (recognitionRef) {
+      const old = recognitionRef;
+      recognitionRef = null;
+      try { old.onend = null; old.stop(); } catch {}
+    }
+  }
+
+  function startUtteranceRecorder({ alreadySpeaking = false } = {}) {
     if (!handsFreeActive || micPausedByUser || !micStream || isProcessingVoiceTurn || currentAudio) return;
     if (mediaRecorder && mediaRecorder.state === "recording") {
       try { mediaRecorder.stop(); } catch {}
@@ -2096,12 +2357,14 @@
     const chosenMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
 
     recordedChunks = [];
-    speechDetected = false;
-    let onsetActiveMs = 0;
-    let totalActiveSpeechMs = 0;
-    peakUtteranceRms = 0;
-    speechStartedAt = 0;
+    speechDetected = Boolean(alreadySpeaking);
+    let onsetActiveMs = alreadySpeaking ? 220 : 0;
+    let totalActiveSpeechMs = alreadySpeaking ? 220 : 0;
+    consecutiveBargeFrames = 0;
+    peakUtteranceRms = alreadySpeaking ? 0.08 : 0;
+    speechStartedAt = alreadySpeaking ? performance.now() : 0;
     silenceStartedAt = 0;
+    interimSpeechText = "";
     let lastVadTs = performance.now();
     let discardWithoutSend = false;
     let forceSendNow = false;
@@ -2120,8 +2383,8 @@
     const AUTO_SEND_VOICE_MS = 13000;
 
     mediaRecorder.onstop = () => {
+      window.vaniAvatar?.setAttentiveListening?.(false);
       if (!handsFreeActive || discardWithoutSend) return;
-      // Strict 350ms active voice energy & RMS peak filter for auto-send; immediate Send button always sends captured audio
       const validSpeech = forceSendNow || (
         speechDetected &&
         totalActiveSpeechMs >= 350 &&
@@ -2147,6 +2410,7 @@
       lastVadTs = now;
 
       if (micPausedByUser) {
+        window.vaniAvatar?.setAttentiveListening?.(false);
         setDockState("paused", "Microphone paused", "Click resume to continue speaking");
         return;
       }
@@ -2174,8 +2438,23 @@
         return;
       }
 
-      // Phase 2: Strict Mic Isolation while Vani TTS audio plays (never hear self)
-      if (currentAudio || isProcessingVoiceTurn) {
+      // Phase 2: Full-Duplex Natural Barge-In (<150ms interrupt when Simran speaks over Vani)
+      if ((currentAudio || speechSimActive || isVoicePlaybackActive) && !isProcessingVoiceTurn) {
+        const bargeRmsThresh = Math.max(0.068, ambientFloor * 3.6);
+        if (rms > bargeRmsThresh && vocalBand > 0.135) {
+          consecutiveBargeFrames += 1;
+          if (consecutiveBargeFrames >= 3) {
+            consecutiveBargeFrames = 0;
+            triggerVoiceBargeIn({ immediateRestart: true });
+          }
+        } else {
+          consecutiveBargeFrames = Math.max(0, consecutiveBargeFrames - 1);
+        }
+        return;
+      }
+      consecutiveBargeFrames = 0;
+
+      if (isProcessingVoiceTurn) {
         return;
       }
 
@@ -2192,7 +2471,8 @@
       if (isHumanVoiceFrame) {
         onsetActiveMs += dt;
         silenceStartedAt = 0;
-        if (!speechDetected && onsetActiveMs >= 200) {
+        window.vaniAvatar?.setAttentiveListening?.(false);
+        if (!speechDetected && onsetActiveMs >= 180) {
           speechDetected = true;
           speechStartedAt = now;
           totalActiveSpeechMs = onsetActiveMs;
@@ -2207,7 +2487,7 @@
           setDockState(
             "recording",
             "Listening: Hearing you",
-            `Click Send anytime, or auto-sending in ${secsLeft}s`,
+            `Auto-sends naturally on pause (${secsLeft}s max)`,
             rms
           );
           if (totalDurationMs >= AUTO_SEND_VOICE_MS) {
@@ -2220,14 +2500,37 @@
         onsetActiveMs = Math.max(0, onsetActiveMs - dt * 1.5);
         if (speechDetected) {
           if (!silenceStartedAt) silenceStartedAt = now;
+          const silenceMs = now - silenceStartedAt;
           const totalDurationMs = now - speechStartedAt;
-          const secsLeft = Math.max(0, Math.ceil((AUTO_SEND_VOICE_MS - totalDurationMs) / 1000));
-          setDockState(
-            "recording",
-            `Voice ready: sending in ${secsLeft}s`,
-            "Click Send to send now, keep speaking, or wait 13s",
-            rms
-          );
+          const turnCue = analyzeTranscriptTurnCompletion(interimSpeechText, {
+            speechDurationMs: totalActiveSpeechMs,
+          });
+
+          if (silenceMs >= turnCue.silenceHoldMs && totalActiveSpeechMs >= 350) {
+            window.vaniAvatar?.setAttentiveListening?.(false);
+            if (mediaRecorder && mediaRecorder.state === "recording") {
+              mediaRecorder.stop();
+            }
+            return;
+          }
+
+          if (turnCue.isMidThought) {
+            window.vaniAvatar?.setAttentiveListening?.(true);
+            setDockState(
+              "listening",
+              "Listening... take your time",
+              "Holding gently while you finish your thought",
+              rms
+            );
+          } else {
+            const secsLeft = Math.max(0, Math.ceil((AUTO_SEND_VOICE_MS - totalDurationMs) / 1000));
+            setDockState(
+              "recording",
+              "Wrapping up your turn...",
+              `Click Send anytime, or keep speaking (${secsLeft}s max)`,
+              rms
+            );
+          }
           if (totalDurationMs >= AUTO_SEND_VOICE_MS) {
             if (mediaRecorder && mediaRecorder.state === "recording") {
               if (totalActiveSpeechMs >= 350) {
@@ -2240,7 +2543,8 @@
             }
           }
         } else {
-          setDockState("listening", "Listening", "Speak anytime. Click Send or wait 13s after speaking", 0);
+          window.vaniAvatar?.setAttentiveListening?.(false);
+          setDockState("listening", "Listening", "Speak anytime cleanly. Background noise is filtered out.", 0);
           if (now - captureStartedAt > AUTO_SEND_VOICE_MS) {
             if (mediaRecorder && mediaRecorder.state === "recording") {
               mediaRecorder._markDiscard();
@@ -2257,6 +2561,14 @@
   function stopHandsFreeEngine() {
     handsFreeActive = false;
     micPausedByUser = false;
+    voiceTurnSeq += 1;
+    clearListeningWatchdog();
+    if (activeVoiceTurnAbortController) {
+      try { activeVoiceTurnAbortController.abort(createUserStopError()); } catch {}
+      activeVoiceTurnAbortController = null;
+    }
+    stopInterimSpeechRecognizer();
+    window.vaniAvatar?.setAttentiveListening?.(false);
     isProcessingVoiceTurn = false;
     micLiveLevel = 0;
     if (vadRafId) {
@@ -2322,6 +2634,7 @@
       setVaniStatus("Live Voice");
       micPopup.classList.remove("hidden");
       setDockState("calibrating", "Calibrating room noise...", "Stay silent for half a second so background fan/hum is filtered");
+      maybeStartInterimSpeechRecognizer();
       startUtteranceRecorder();
     } catch (err) {
       stopHandsFreeEngine();
@@ -2337,6 +2650,8 @@
     if (micPausedByUser) {
       btnMicPause.innerHTML = SVG_ICONS.play;
       btnMicPause.classList.add("accent");
+      stopInterimSpeechRecognizer();
+      window.vaniAvatar?.setAttentiveListening?.(false);
       if (mediaRecorder && mediaRecorder.state === "recording") {
         mediaRecorder._markDiscard?.();
         mediaRecorder.stop();
@@ -2348,6 +2663,7 @@
       btnMicPause.classList.remove("accent");
       setVaniStatus("Live Voice");
       setDockState("listening", "Listening", "Speak naturally. Background noise is filtered out.");
+      maybeStartInterimSpeechRecognizer();
       startUtteranceRecorder();
     }
   });
@@ -4078,6 +4394,22 @@
     pauseOrResumeSpeaking,
     stopSpeaking,
     bindSpeechRecognitionKeepAlive,
+    analyzeTranscriptTurnCompletion,
+    computeSpokenPrefixSnapshot,
+    triggerVoiceBargeIn,
+    processRecordedUtterance,
+    getVoiceStats() {
+      return {
+        voiceTurnSeq,
+        lastBargeInMs,
+        recognitionRetryMs,
+        interimSpeechText,
+        isProcessingVoiceTurn,
+      };
+    },
+    setInterimTranscriptForTest(txt) {
+      interimSpeechText = String(txt || "");
+    },
     setHandsFreeForTest(val) {
       handsFreeActive = Boolean(val);
       micPausedByUser = false;
